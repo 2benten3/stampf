@@ -1,10 +1,13 @@
 # Baut STAMPF auf GitHub: das Modul für das FM-1 (stampf.dock) und den Simulator (stampf-simulator.html).
-# Läuft bei jedem Push und per Knopf (Actions > build > Run workflow). Die Dateien liegen danach unter
-# Actions > der letzte Lauf > Artifacts > "stampf".
+# Läuft bei jedem Push und per Knopf (Actions > build > Run workflow). Danach liegt die neueste Version zum
+# Herunterladen unter Releases ("latest"), direkt: <repo>/releases/latest/download/stampf.dock
 name: build
 on:
   push:
   workflow_dispatch:
+
+permissions:
+  contents: write          # die Release "latest" mit den fertigen Dateien
 
 jobs:
   build:
@@ -56,3 +59,14 @@ jobs:
             build/stampf.dock
             build/stampf-simulator.html
           if-no-files-found: error
+
+      - name: Als Release "latest" bereitstellen (nur main)
+        if: github.ref == 'refs/heads/main'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release delete latest --yes --cleanup-tag || true
+          gh release create latest build/stampf.dock build/stampf-simulator.html \
+            --target "$GITHUB_SHA" --latest \
+            --title "STAMPF – neueste Version" \
+            --notes "Automatisch gebaut aus ${GITHUB_SHA::7}. stampf.dock auf die fm1-dock-Konsole ziehen: https://joakimeriksson.github.io/fm1-dock/#console"

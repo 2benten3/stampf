@@ -29,9 +29,9 @@ fm1-dock installierst du einmal, STAMPF kommt dann per Drag & Drop drauf.
 
 ## Bauen
 
-Das Modul baut GitHub für dich (der Compiler für den FM-1-Chip läuft nur unter Linux):
-Repo auf GitHub hochladen, dann **Actions > build**. Die fertigen Dateien liegen unter
-dem Lauf bei **Artifacts > stampf**.
+Das Modul baut GitHub für dich (der Compiler für den FM-1-Chip läuft nur unter Linux), bei jedem Push.
+Die neueste fertige Datei: **Releases > latest > stampf.dock**
+(direkt: <https://github.com/2benten3/stampf/releases/latest/download/stampf.dock>).
 
 Den Simulator kannst du auch am Mac bauen: `brew install llvm`, dann `./tools/mksim.sh`.
 
