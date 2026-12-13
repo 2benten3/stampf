@@ -1,0 +1,58 @@
+# Baut STAMPF auf GitHub: das Modul für das FM-1 (stampf.dock) und den Simulator (stampf-simulator.html).
+# Läuft bei jedem Push und per Knopf (Actions > build > Run workflow). Die Dateien liegen danach unter
+# Actions > der letzte Lauf > Artifacts > "stampf".
+name: build
+on:
+  push:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: fm1-dock holen (der Stand, gegen den STAMPF geschrieben ist)
+        uses: actions/checkout@v4
+        with:
+          repository: joakimeriksson/fm1-dock
+          ref: d717fc923f7dfc703bb97e8dea9532e98279642b
+          path: fm1-dock
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Python-Pakete
+        run: python3 -m pip install Pillow
+
+      - name: JieLi-Compiler für den FM-1-Chip
+        run: |
+          mkdir -p ~/.jieli
+          curl -fL --retry 3 https://pkgman.jieliapp.com/s/linux-toolchain | tar -xJ -C ~/.jieli
+          TC="$(ls -d ~/.jieli/jieli-linux-toolchains-* | sort | tail -1)"
+          ln -sfn "$(basename "$TC")" ~/.jieli/toolchain
+          echo "JIELI_TOOLCHAIN=$HOME/.jieli/toolchain" >> "$GITHUB_ENV"
+
+      - name: Modul bauen (stampf.dock)
+        run: |
+          rm -rf fm1-dock/modules/stampf
+          cp -r modules/stampf fm1-dock/modules/stampf
+          cd fm1-dock
+          python3 tools/hbmod.py modules/stampf
+          python3 tools/hbmod.py --info build/modules/stampf.dock
+          mkdir -p ../build
+          cp build/modules/stampf.dock ../build/stampf.dock
+
+      - name: Simulator bauen (stampf-simulator.html)
+        run: |
+          sudo apt-get install -y lld-18 clang-18 >/dev/null
+          CLANG=/usr/lib/llvm-18/bin/clang ./tools/mksim.sh
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: stampf
+          path: |
+            build/stampf.dock
+            build/stampf-simulator.html
+          if-no-files-found: error

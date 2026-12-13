@@ -1,0 +1,357 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>STAMPF simulator</title>
+<meta name="claude:search" content="A browser simulator of an 8-part groovebox module for the M-VAVE FM-1 pocket synth, in the spirit of the Korg electribe 2. Program 16-step patterns of up to 8 bars with kick, clap, hats, percussion, acid bass, stabs, noise, drones, rumble, metal and choir voices, a dark reverb, mute parts, add tempo-synced LFOs, play an arpeggiator, tweak knobs and hear it live. Shows a drawn FM-1 front panel with a working screen, keys, buttons and encoders, plus a German quick reference.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Semi+Condensed:wght@500;600;700&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:dark;--bg:#0d0d0f;--ink:#ecebe6;--mute:#8d8c88;--acc:#ffd60a;--body:#3b3d3c;--body2:#2e2f2f;--tray:#18181a;--cap:#2d2e30;--cap2:#202123}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 "Barlow Semi Condensed",system-ui,sans-serif;overflow-x:clip}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+button,select{font:inherit;color:var(--ink)}
+</style>
+</head>
+<body>
+<style>
+header{display:flex;flex-wrap:wrap;gap:12px 24px;align-items:end;justify-content:space-between;padding:20px max(3vw,16px) 12px}
+h1{margin:0;font-size:clamp(32px,5vw,48px);line-height:1.05;font-weight:700;letter-spacing:.01em}
+h1 small{display:block;font-size:17px;font-weight:500;color:var(--mute);letter-spacing:0;margin-top:6px}
+.bar{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+.bar label{display:flex;gap:8px;align-items:center;color:var(--mute);font-size:15px}
+select,.btn{min-height:44px;background:#1c1c1f;border:1px solid #333338;border-radius:10px;padding:0 12px;font-size:16px}
+.btn{cursor:pointer;font-weight:600}
+.btn.on{background:var(--acc);color:#111;border-color:var(--acc)}
+:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+</style>
+<header>
+  <h1>STAMPF <small>Simulator · 8-Spur-Groovebox für das M-VAVE FM-1 (fm1-dock-Modul)</small></h1>
+  <div class="bar">
+    <button class="btn" id="audio" type="button">Ton an</button>
+    <label>MIDI in <select id="midiin"><option value="">aus</option></select></label>
+    <label>MIDI out <select id="midiout"><option value="">aus</option></select></label>
+  </div>
+</header>
+
+<style>
+.wrap{padding:0 max(3vw,16px)}
+#dev{position:relative;width:100%;max-width:1280px;margin:0 auto;aspect-ratio:1280/820;container-type:inline-size;user-select:none;-webkit-user-select:none;touch-action:none}
+#dev>*{position:absolute}
+.u{--k:calc(100cqw/1280)}
+.shell{inset:0;border-radius:calc(30*100cqw/1280);background:linear-gradient(#3e403f,#2c2d2d);box-shadow:0 30px 60px #0008,inset 0 1px 0 #ffffff18}
+.tray{background:var(--tray);border-radius:calc(16*100cqw/1280)}
+.bezel{background:#0c0c0d;border-radius:calc(22*100cqw/1280);box-shadow:inset 0 2px 6px #000}
+#lcd{image-rendering:pixelated;image-rendering:crisp-edges;background:#0a0a0b}
+.lbl{font-size:calc(17*100cqw/1280);font-weight:600;color:#a9a7a0;text-align:center;line-height:1;white-space:nowrap;transform:translateX(-50%)}
+.lbl b{display:block;color:var(--acc);font-size:calc(15*100cqw/1280);margin-top:calc(4*100cqw/1280)}
+.enc{border-radius:50%;background:radial-gradient(circle at 40% 35%,#4a4c50,#1d1e20 70%);box-shadow:0 calc(4*100cqw/1280) calc(8*100cqw/1280) #0009,inset 0 0 0 calc(5*100cqw/1280) #151517;cursor:ns-resize}
+.enc i{position:absolute;left:50%;top:8%;width:calc(5*100cqw/1280);height:32%;margin-left:calc(-2.5*100cqw/1280);border-radius:3px;background:#e9e7df}
+.b{border-radius:calc(9*100cqw/1280);background:linear-gradient(var(--cap),var(--cap2));box-shadow:0 calc(3*100cqw/1280) 0 #111;cursor:pointer;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:calc(3*100cqw/1280);font-size:calc(12*100cqw/1280);font-weight:600;color:#9c9a94;line-height:1}
+.b b{color:var(--acc);font-size:calc(13*100cqw/1280)}
+.b.l1{box-shadow:0 calc(3*100cqw/1280) 0 #111,inset 0 0 0 calc(3*100cqw/1280) var(--acc),0 0 calc(14*100cqw/1280) #ffd60a66}
+.b.l2{box-shadow:0 calc(3*100cqw/1280) 0 #111,inset 0 0 0 calc(2*100cqw/1280) #ffd60a40}
+.b.dn,.k.dn{transform:translateY(calc(2*100cqw/1280))}
+.k{border-radius:calc(31*100cqw/1280);background:linear-gradient(#55585d,#3d3f43);box-shadow:0 calc(4*100cqw/1280) 0 #141416,inset 0 calc(2*100cqw/1280) 0 #ffffff14;cursor:pointer;display:flex;align-items:flex-end;justify-content:center;padding-bottom:calc(10*100cqw/1280);font-size:calc(16*100cqw/1280);font-weight:700;color:#c9c7c0}
+.k.bk{background:linear-gradient(#2a2b2e,#1b1c1e);color:#8f8d87;align-items:flex-start;padding-top:calc(10*100cqw/1280)}
+.k.l2{box-shadow:0 calc(4*100cqw/1280) 0 #141416,inset 0 0 0 calc(2*100cqw/1280) #ffd60a55}
+.k.l1{background:linear-gradient(#ffe25a,#e6bd00);color:#151515;box-shadow:0 calc(4*100cqw/1280) 0 #141416,0 0 calc(18*100cqw/1280) #ffd60a88}
+.k.bk.l1{background:linear-gradient(#ffe25a,#d4ad00)}
+.brand{font-size:calc(40*100cqw/1280);font-weight:700;color:#d9d7cf;letter-spacing:.04em;line-height:1}
+.brand small{display:block;font-size:calc(15*100cqw/1280);font-weight:500;color:#8d8b85;letter-spacing:0;margin-top:calc(6*100cqw/1280)}
+#ctl{inset:0}
+#ctl>*{position:absolute}
+#tap[hidden]{display:none}
+#tap{inset:0;display:flex;align-items:center;justify-content:center;pointer-events:none}
+#tap span{background:#000c;border:1px solid var(--acc);color:var(--acc);padding:10px 18px;border-radius:12px;font-weight:600;font-size:clamp(14px,2.2vw,20px)}
+</style>
+<div class="wrap">
+  <div id="dev" class="u" aria-label="FM-1 mit dem STAMPF-Modul">
+    <div class="shell"></div>
+    <div class="tray" style="left:3.906%;top:47.317%;width:20.313%;height:7.805%"></div>
+    <div class="tray" style="left:70%;top:27.073%;width:28.125%;height:19.512%"></div>
+    <div class="tray" style="left:2.656%;top:68.537%;width:94.688%;height:28.78%;background:#28282b;border-radius:calc(26*100cqw/1280)"></div>
+    <div class="bezel" style="left:27.5%;top:2.927%;width:40.313%;height:62.927%"></div>
+    <canvas id="lcd" width="240" height="240" style="left:28.906%;top:5.122%;width:37.5%;height:58.537%"></canvas>
+    <div class="brand" style="left:4.4%;top:57.5%">STAMPF<small>für fm1-dock</small></div>
+    <div id="ctl"></div>
+    <div id="tap"><span>Klicken oder Taste drücken: Ton an</span></div>
+  </div>
+</div>
+
+<style>
+.ref{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,320px),1fr));gap:28px;padding:32px max(3vw,16px) 40px;max-width:1340px;margin:0 auto}
+.ref h2{margin:0 0 10px;font-size:26px;line-height:1.1}
+.ref dl{margin:0;display:grid;grid-template-columns:minmax(0,9.5em) minmax(0,1fr);gap:8px 14px;font-size:16px}
+.ref dt{font-weight:700;color:var(--acc)}
+.ref dd{margin:0;color:#d4d3cd}
+kbd{font:600 14px/1 "Barlow Semi Condensed",sans-serif;background:#222226;border:1px solid #3a3a40;border-bottom-width:2px;border-radius:5px;padding:2px 6px;color:#eee}
+.note{color:var(--mute);font-size:15px;max-width:70ch}
+</style>
+<section class="ref">
+  <div>
+    <h2>Am FM-1</h2>
+    <dl>
+      <dt>Weiße Tasten</dt><dd>Steps 1–16 des angezeigten Bars. Step gedrückt halten + Knob 1–4: Note, Velocity, Wahrscheinlichkeit, Ratchet (Drums) bzw. Slide (Acid/Stab)</dd>
+      <dt>Schwarze 1–8</dt><dd>Spur wählen</dd>
+      <dt>Schwarze 9–11</dt><dd>Roll halten: Spur wiederholt sich in 1/8, 1/16, 1/32</dd>
+      <dt>OCT − / +</dt><dd>Bar wechseln (im KEYS-Modus: Oktave)</dd>
+      <dt>SELECT · PRESETS</dt><dd>Spur · Pattern (wechselt am Loop-Ende)</dd>
+      <dt>ALGORITHM</dt><dd>Engine der gewählten Spur wechseln</dd>
+      <dt>SEQ · SCL</dt><dd>Steps · Mute (Tasten 1–8) / Solo (9–16)</dd>
+      <dt>ARP</dt><dd>1× KEYS: die Tasten spielen die Spur. Nochmal: Arpeggiator an/aus. Einstellungen (Modus, Rate, Oktaven, Hold) auf der EDIT-Seite</dd>
+      <dt>LFO</dt><dd>LFO der Spur: Rate (1/32 bis 8 Bars, im Tempo), Tiefe, Ziel (Knob 1–4, Pitch, Level), Form</dd>
+      <dt>EDIT</dt><dd>Seite A: die 4 Knobs der Engine · Seite B: Level, Drive, Delay, Reverb</dd>
+      <dt>FX · GLO</dt><dd>DJ-Filter + Delay, mit EDIT: Drive, Volume, Hall · Tempo, Swing, Bars 1–8, Sync, MIDI</dd>
+      <dt>ENV</dt><dd>Tools: Löschen, Kopieren, Random, Verdoppeln; weiße Taste 16 = Tap-Tempo</dd>
+      <dt>REC · SAVE ×2</dt><dd>Aufnehmen, was du spielst · alles in den Flash speichern</dd>
+    </dl>
+  </div>
+  <div>
+    <h2>Am Mac-Keyboard</h2>
+    <dl>
+      <dt><kbd>1</kbd>–<kbd>8</kbd> <kbd>Q</kbd>–<kbd>I</kbd></dt><dd>Steps 1–16</dd>
+      <dt><kbd>A</kbd>–<kbd>K</kbd></dt><dd>Spuren 1–8 · <kbd>L</kbd> <kbd>Ö</kbd> <kbd>Ä</kbd> Roll</dd>
+      <dt><kbd>Leertaste</kbd> <kbd>↩</kbd></dt><dd>Play · Rec</dd>
+      <dt><kbd>Y</kbd> <kbd>X</kbd></dt><dd>OCT − / +</dd>
+      <dt><kbd>C</kbd> <kbd>V</kbd> <kbd>B</kbd> <kbd>N</kbd> <kbd>M</kbd></dt><dd>EDIT · LFO · Steps · Keys/Arp · Mute</dd>
+      <dt><kbd>,</kbd> <kbd>.</kbd> <kbd>-</kbd></dt><dd>FX · Global · Tools</dd>
+      <dt><kbd>←</kbd><kbd>→</kbd> <kbd>↑</kbd><kbd>↓</kbd></dt><dd>Spur · Pattern</dd>
+      <dt><kbd>9</kbd> <kbd>0</kbd> <kbd>esc</kbd></dt><dd>Engine − / + · Home</dd>
+      <dt>Knobs</dt><dd>Mit der Maus hoch/runter ziehen oder scrollen. <kbd>⇧</kbd> + <kbd>S</kbd> speichert (wie SAVE ×2)</dd>
+    </dl>
+  </div>
+  <div>
+    <h2>12 Engines</h2>
+    <dl>
+      <dt>KICK · SNARE · CLAP · HAT</dt><dd>Drums: Kick mit Punch und Click, Snare, 909-Clap, 808-Metall-Hat</dd>
+      <dt>PERC</dt><dd>FM-Trommel: Toms, Djembe, Congas, Rims, spielt Noten</dd>
+      <dt>ACID · STAB</dt><dd>303-Line mit Slide und Accent · FM-Akkorde für Dub- und Rave-Stabs</dd>
+      <dt>NOISE</dt><dd>Rauschen mit Resonanzfilter und Sweep: Risers, Zaps, Wind</dd>
+      <dt>DRONE</dt><dd>Drei Sägen plus Sub, schwellen an, Filter driftet langsam</dd>
+      <dt>RUMBLE</dt><dd>Das dunkle Grollen zwischen den Kicks, mit Grit und Wobble</dd>
+      <dt>METAL</dt><dd>Gong, Amboss, Ritual-Glocke: unharmonisches FM, klingt lang</dd>
+      <dt>VOX</dt><dd>Dunkler Chor: Vokale U O A E I, mit dem LFO wandern sie</dd>
+    </dl>
+  </div>
+  <p class="note">Hier läuft derselbe C-Code wie auf dem FM-1, nur mit einem nachgebauten fm1-dock drumherum. Gespeicherte Patterns bleiben in diesem Browser. Wie viel Rechenleistung STAMPF braucht, zeigt nur das echte Gerät (GLO → EDIT → CPU). MIDI geht in Chrome, nicht in Safari.</p>
+</section>
+
+<script>
+{
+const WASM = "@WASM@";
+const N = (k) => `calc(${k}*100cqw/1280)`;
+const pct = (v, t) => (100 * v / t).toFixed(3) + '%';
+const dev = document.getElementById('dev'), ctl = document.getElementById('ctl');
+
+/* the panel, in the FM-1's own layout (1280 x 820) */
+const ENCS = [['SELECT', 0, 250, 135, 44, 'PART'], ['PRESETS', 6, 110, 295, 44, 'PATTERN'], ['ALGORITHM', 1, 250, 295, 44, 'ENGINE'],
+  ['KNOB1', 2, 935, 120, 36, ''], ['KNOB2', 3, 1027, 120, 36, ''], ['KNOB3', 4, 1119, 120, 36, ''], ['KNOB4', 5, 1211, 120, 36, '']];
+const BTNS = [['OCT-', 0, 62, 398, 112, 44, 'BAR −'], ['OCT+', 1, 186, 398, 112, 44, 'BAR +']];
+[[['FX', 2, 'FX'], ['SCL', 3, 'MUTE'], ['ENV', 4, 'TOOLS'], ['LFO', 5, 'LFO'], ['EDIT', 6, 'PAGE'], ['GLO', 7, 'GLOBAL']],
+ [['HOME', 8, 'HOME'], ['SAVE', 9, 'SAVE'], ['ARP', 10, 'KEYS<br>ARP'], ['SEQ', 11, 'STEPS'], ['PLAY', 12, 'PLAY'], ['REC', 13, 'REC']]]
+  .forEach((row, r) => row.forEach(([n, id, f], i) => BTNS.push([n, id, 906 + i * 58, 232 + r * 76, 50, 64, f])));
+const KEYS = [];
+const whites = [0, 2, 4, 6, 7, 9, 11, 12, 14, 16, 18, 19, 21, 23, 24, 26];
+whites.forEach((n, i) => KEYS.push([n, 61 + i * 73, 680, 62, 106, false, String(i + 1)]));
+[[1, 0], [3, 1], [5, 2], [8, 4], [10, 5], [13, 7], [15, 8], [17, 9], [20, 11], [22, 12], [25, 14]].forEach(([n, a], i) => {
+  const cx = 61 + (a + 1) * 73 - 5.5;
+  KEYS.push([n, cx - 31, 574, 62, 94, true, i < 8 ? String(i + 1) : ['R8', 'R16', 'R32'][i - 8]]);
+});
+const box = (x, y, w, h) => `left:${pct(x, 1280)};top:${pct(y, 820)};width:${pct(w, 1280)};height:${pct(h, 820)}`;
+ctl.innerHTML =
+  `<div class="lbl" style="left:${pct(110, 1280)};top:${pct(70, 820)}">MASTER</div>` +
+  `<div class="enc" data-pot="1" style="${box(66, 91, 88, 88)}"><i></i></div>` +
+  ENCS.map(([n, id, x, y, r, f], i) =>
+    `<div class="lbl" style="left:${pct(x, 1280)};top:${pct(y - r - 26, 820)}">${n}${f ? `<b>${f}</b>` : ''}</div>` +
+    `<div class="enc" data-enc="${i}" style="${box(x - r, y - r + (f ? 10 : 0), 2 * r, 2 * r)}"><i></i></div>`).join('') +
+  BTNS.map(([n, id, x, y, w, h, f]) =>
+    `<div class="b" data-btn="${id}" id="b${id}" style="${box(x, y, w, h)}">${n}${h > 50 ? `<b>${f}</b>` : `<b style="position:absolute;top:110%">${f}</b>`}</div>`).join('') +
+  KEYS.map(([n, x, y, w, h, bk, t]) =>
+    `<div class="k${bk ? ' bk' : ''}" data-key="${n}" id="k${n}" style="${box(x, y, w, h)}">${t}</div>`).join('');
+
+/* the machine */
+let ex, mem, u8, audio = null, node = null, gain = null, midiOut = null, potV = 0.8;
+const rot = new Array(8).fill(0);
+const lcd = document.getElementById('lcd').getContext('2d');
+const img = lcd.createImageData(240, 240);
+const store = {
+  get(k) { try { return localStorage.getItem(k); } catch (e) { return null; } },
+  set(k, v) { try { v == null ? localStorage.removeItem(k) : localStorage.setItem(k, v); } catch (e) {} }
+};
+const b64 = (a) => { let s = ''; for (let i = 0; i < a.length; i++) s += String.fromCharCode(a[i]); return btoa(s); };
+const unb64 = (s) => Uint8Array.from(atob(s), (c) => c.charCodeAt(0));
+const cstr = (p) => { let s = ''; while (u8[p]) s += String.fromCharCode(u8[p++]); return s; };
+const env = {
+  js_ms: () => Math.floor(performance.now()) >>> 0,
+  js_log: (p) => console.log('STAMPF:', cstr(p)),
+  js_led: (id, on) => {
+    const el = document.getElementById(id >= 14 ? 'k' + (id - 14) : 'b' + id);
+    if (el) { el.classList.toggle('l1', on === 1); el.classList.toggle('l2', on === 2); }
+  },
+  js_midi_out: (st, d1, d2) => { if (midiOut) try { midiOut.send(st >= 0xF0 ? [st] : [st, d1, d2]); } catch (e) {} },
+  js_blit: (x, y, w, h, p) => {
+    const d = img.data;
+    for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) {
+      const o = p + 2 * (j * w + i), c = (u8[o] << 8) | u8[o + 1], q = 4 * ((y + j) * 240 + x + i);
+      d[q] = (c >> 8) & 0xF8; d[q + 1] = (c >> 3) & 0xFC; d[q + 2] = (c << 3) & 0xF8; d[q + 3] = 255;
+    }
+    lcd.putImageData(img, 0, 0, x, y, w, h);
+  },
+  js_bank_load: (idx, p, n) => {
+    const s = store.get('stack.bank.' + idx);
+    if (!s) return -1;
+    const a = unb64(s);
+    if (n) u8.set(a.subarray(0, Math.min(n, a.length)), p);
+    return a.length;
+  },
+  js_bank_save: (idx, p, n) => { store.set('stack.bank.' + idx, n ? b64(u8.slice(p, p + n)) : null); return 0; },
+  js_set_load: (p, n) => { const s = store.get('stack.settings'); if (!s) return -1; const a = unb64(s); u8.set(a.subarray(0, n), p); return 0; },
+  js_set_save: (p, n) => store.set('stack.settings', b64(u8.slice(p, p + n)))
+};
+const ev = (kind, id, arg = 0) => ex && ex.sim_event((kind << 24 | id) >>> 0, arg);
+
+function startAudio() {
+  if (audio) return;
+  try {
+    audio = new (window.AudioContext || window.webkitAudioContext)({ sampleRate: 44100 });
+    node = audio.createScriptProcessor(1024, 0, 2);
+    gain = audio.createGain();
+    gain.gain.value = potV * potV;
+    node.onaudioprocess = (e) => {
+      const L = e.outputBuffer.getChannelData(0), R = e.outputBuffer.getChannelData(1);
+      for (let o = 0; o < L.length; o += 256) {
+        ex.sim_render(256);
+        const a = new Int32Array(mem.buffer, ex.sim_audio(), 512);
+        for (let i = 0; i < 256; i++) { L[o + i] = a[2 * i] / 32768; R[o + i] = a[2 * i + 1] / 32768; }
+      }
+    };
+    node.connect(gain).connect(audio.destination);
+    audio.resume();
+    document.getElementById('tap').hidden = true;
+    const b = document.getElementById('audio');
+    b.textContent = 'Ton läuft'; b.classList.add('on');
+  } catch (e) { console.error(e); }
+}
+document.getElementById('audio').addEventListener('click', () => {
+  if (!audio) return startAudio();
+  const b = document.getElementById('audio');
+  if (audio.state === 'running') { audio.suspend(); b.textContent = 'Ton aus'; b.classList.remove('on'); }
+  else { audio.resume(); b.textContent = 'Ton läuft'; b.classList.add('on'); }
+});
+
+/* pointer: keys and buttons held, knobs dragged or scrolled */
+const held = new Map();
+function press(el, on) {
+  if (el.dataset.key != null) ev(on ? 4 : 5, +el.dataset.key, on ? 100 : 0);
+  else if (el.dataset.btn != null) ev(on ? 1 : 2, +el.dataset.btn);
+  el.classList.toggle('dn', on);
+}
+function turn(el, clicks) {
+  if (el.dataset.pot) {
+    potV = Math.max(0, Math.min(1, potV + clicks * 0.04));
+    if (gain) gain.gain.value = potV * potV;
+    el.querySelector('i').parentElement.style.transform = `rotate(${(potV - 0.5) * 270}deg)`;
+    return;
+  }
+  const i = +el.dataset.enc;
+  ev(3, ENCS[i][1], clicks);
+  rot[i] += clicks * 18;
+  el.style.transform = `rotate(${rot[i]}deg)`;
+}
+dev.addEventListener('pointerdown', (e) => {
+  startAudio();
+  const el = e.target.closest('.k,.b,.enc');
+  if (!el) return;
+  e.preventDefault();
+  dev.setPointerCapture(e.pointerId);
+  if (el.classList.contains('enc')) held.set(e.pointerId, { el, y: e.clientY, acc: 0 });
+  else { held.set(e.pointerId, { el }); press(el, true); }
+});
+dev.addEventListener('pointermove', (e) => {
+  const h = held.get(e.pointerId);
+  if (!h || !h.el.classList.contains('enc')) return;
+  h.acc += h.y - e.clientY; h.y = e.clientY;
+  while (h.acc >= 10) { h.acc -= 10; turn(h.el, 1); }
+  while (h.acc <= -10) { h.acc += 10; turn(h.el, -1); }
+});
+const up = (e) => { const h = held.get(e.pointerId); if (!h) return; held.delete(e.pointerId); if (!h.el.classList.contains('enc')) press(h.el, false); };
+dev.addEventListener('pointerup', up);
+dev.addEventListener('pointercancel', up);
+let wacc = 0;
+dev.addEventListener('wheel', (e) => {
+  const el = e.target.closest('.enc');
+  if (!el) return;
+  e.preventDefault();
+  wacc -= e.deltaY;
+  while (wacc >= 30) { wacc -= 30; turn(el, 1); }
+  while (wacc <= -30) { wacc += 30; turn(el, -1); }
+}, { passive: false });
+
+/* the computer keyboard (by the key's place, so a German layout works too) */
+const W = [0, 2, 4, 6, 7, 9, 11, 12, 14, 16, 18, 19, 21, 23, 24, 26], B = [1, 3, 5, 8, 10, 13, 15, 17, 20, 22, 25];
+const KMAP = {};
+'Digit1 Digit2 Digit3 Digit4 Digit5 Digit6 Digit7 Digit8 KeyQ KeyW KeyE KeyR KeyT KeyY KeyU KeyI'.split(' ').forEach((c, i) => KMAP[c] = ['k', W[i]]);
+'KeyA KeyS KeyD KeyF KeyG KeyH KeyJ KeyK KeyL Semicolon Quote'.split(' ').forEach((c, i) => KMAP[c] = ['k', B[i]]);
+Object.assign(KMAP, { Space: ['b', 12], Enter: ['b', 13], KeyZ: ['b', 0], KeyX: ['b', 1], KeyC: ['b', 6], KeyV: ['b', 5],
+  KeyB: ['b', 11], KeyN: ['b', 10], KeyM: ['b', 3], Comma: ['b', 2], Period: ['b', 7], Slash: ['b', 4], Escape: ['b', 8] });
+const ENCK = { ArrowLeft: [0, -1], ArrowRight: [0, 1], ArrowUp: [6, 1], ArrowDown: [6, -1], Digit9: [1, -1], Digit0: [1, 1] };
+addEventListener('keydown', (e) => {
+  if (e.metaKey || e.ctrlKey || e.altKey || e.target instanceof HTMLSelectElement) return;
+  startAudio();
+  if (e.shiftKey && e.code === 'KeyS') { e.preventDefault(); ev(1, 9); ev(2, 9); ev(1, 9); ev(2, 9); return; }
+  if (ENCK[e.code]) { e.preventDefault(); ev(3, ENCK[e.code][0], ENCK[e.code][1]); return; }
+  const m = KMAP[e.code];
+  if (!m) return;
+  e.preventDefault();
+  if (e.repeat) return;
+  const el = document.getElementById((m[0] === 'k' ? 'k' : 'b') + m[1]);
+  if (el) press(el, true);
+});
+addEventListener('keyup', (e) => {
+  const m = KMAP[e.code];
+  if (!m) return;
+  const el = document.getElementById((m[0] === 'k' ? 'k' : 'b') + m[1]);
+  if (el) press(el, false);
+});
+
+/* Web MIDI (Chrome, Edge, Firefox) */
+const selIn = document.getElementById('midiin'), selOut = document.getElementById('midiout');
+let midi = null;
+function midiList() {
+  for (const [sel, ports] of [[selIn, midi.inputs], [selOut, midi.outputs]]) {
+    const v = sel.value;
+    sel.length = 1;
+    for (const p of ports.values()) sel.add(new Option(p.name, p.id));
+    sel.value = v;
+  }
+}
+function midiAsk() {
+  if (midi || !navigator.requestMIDIAccess) return Promise.resolve();
+  return navigator.requestMIDIAccess().then((m) => { midi = m; midi.onstatechange = midiList; midiList(); }, () => {});
+}
+if (!navigator.requestMIDIAccess) { selIn.disabled = selOut.disabled = true; selIn.title = selOut.title = 'Dieser Browser hat kein Web MIDI (Chrome hat es)'; }
+for (const sel of [selIn, selOut]) sel.addEventListener('pointerdown', () => midiAsk());
+selIn.addEventListener('change', () => {
+  if (!midi) return;
+  for (const p of midi.inputs.values()) p.onmidimessage = p.id === selIn.value ? (m) => {
+    const d = m.data;
+    if (d.length && ex) ex.sim_midi(d[0], d[1] || 0, d[2] || 0);
+  } : null;
+});
+selOut.addEventListener('change', () => { midiOut = midi && selOut.value ? midi.outputs.get(selOut.value) : null; });
+
+/* start */
+WebAssembly.instantiate(unb64(WASM), { env }).then(({ instance }) => {
+  ex = instance.exports; mem = ex.memory; u8 = new Uint8Array(mem.buffer);
+  ex.sim_init();
+  ex.sim_draw(1);
+  const frame = () => { u8 = new Uint8Array(mem.buffer); ex.sim_draw(0); requestAnimationFrame(frame); };
+  requestAnimationFrame(frame);
+});
+}
+</script>
+</body>
+</html>
