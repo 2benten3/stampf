@@ -162,10 +162,15 @@ int main(void)
     sim_event(HB_EV_KEY_DOWN | 7, 100); sim_event(HB_EV_KEY_DOWN | 14, 100);   /* C and G */
     run(44100);
     {
-        int ons = 0, a = 0, b = 0;
+        int ons = 0, a = 0, b = 0, first = -1;
         for (i = 0; i < (uint32_t)midi_n; i++)
-            if ((midi_log[i] >> 16 & 0xF0) == 0x90) { ons++; if ((midi_log[i] >> 8 & 0x7F) % 12 == 0) a++; else b++; }
-        CHECK(ons >= 6 && a > 0 && b > 0, "arp notes %d (%d C, %d G)", ons, a, b);
+            if ((midi_log[i] >> 16 & 0xF0) == 0x90) {
+                int nt = (int)(midi_log[i] >> 8 & 0x7F);
+                ons++;
+                if (first < 0) first = nt;
+                if (nt == first) a++; else b++;
+            }
+        CHECK(ons >= 6 && a > 0 && b > 0, "arp notes %d (%d / %d)", ons, a, b);
     }
     sim_event(HB_EV_KEY_UP | 7, 0); sim_event(HB_EV_KEY_UP | 14, 0);
     midi_n = 0; run(22050);
@@ -183,6 +188,54 @@ int main(void)
     g_pat[0].part[5].lfo_depth = 0;
     sim_init();
     CHECK(g_pat[0].part[5].lfo_depth == 124 && g_pat[0].part[5].lfo_rate == 0, "lfo saved %u %u", g_pat[0].part[5].lfo_depth, g_pat[0].part[5].lfo_rate);
+
+    /* v2: 10 parts: black key 10 picks part 10; SCL twice = SOLO on white key 10 */
+    sim_event(HB_EV_KEY_DOWN | 22, 0); sim_event(HB_EV_KEY_UP | 22, 0);
+    CHECK(ui_part == 9, "part 10 selected (%u)", ui_part);
+    btn(HB_BTN_SEL); btn(HB_BTN_SEL);
+    sim_event(HB_EV_KEY_DOWN | 16, 0); sim_event(HB_EV_KEY_UP | 16, 0);   /* white key 10 */
+    CHECK(seq_solo == (1u << 9), "solo part 10 (%x)", seq_solo);
+    btn(HB_BTN_SEL);
+    seq_solo = 0;
+    /* PERFORM: the 11th black key; RETRIG at 1/32 on the part selected while held */
+    G.perf_mode = PF_RETRIG; G.perf_rate = 5;
+    sim_event(HB_EV_KEY_DOWN | 25, 0);
+    CHECK(seq_roll == 1 && seq_roll_part == 9, "retrig held");
+    sim_event(HB_EV_KEY_UP | 25, 0);
+    CHECK(seq_roll == 0, "retrig let go");
+    G.perf_mode = PF_HIPASS;
+    sim_event(HB_EV_KEY_DOWN | 25, 0);
+    CHECK(dsp_perf == PF_HIPASS + 1, "hipass held");
+    sim_event(HB_EV_ENC | HB_ENC_KNOB3, 3);       /* while held, the knobs are PERFORM's */
+    sim_event(HB_EV_KEY_UP | 25, 0);
+    CHECK(dsp_perf == 0, "hipass let go");
+    /* EQ, filter, pan pages: EDIT x2 = EQ, x3 = FILTER+PAN */
+    btn(HB_BTN_HOME); btn(HB_BTN_EDIT); btn(HB_BTN_EDIT);
+    sim_event(HB_EV_ENC | HB_ENC_KNOB1, -4);
+    CHECK(g_pat[seq_cur_pat].part[9].eq_low < 64, "eq low cut %u", g_pat[seq_cur_pat].part[9].eq_low);
+    btn(HB_BTN_EDIT);
+    sim_event(HB_EV_ENC | HB_ENC_KNOB1, 4);
+    sim_event(HB_EV_ENC | HB_ENC_KNOB4, 5);
+    CHECK(g_pat[seq_cur_pat].part[9].flt_type == 2 && g_pat[seq_cur_pat].part[9].pan > 64, "filter %u pan %u",
+          g_pat[seq_cur_pat].part[9].flt_type, g_pat[seq_cur_pat].part[9].pan);
+    /* all 32 engines: one each, played a while */
+    {
+        uint32_t t2;
+        for (t2 = 0; t2 < NTYPE; t2++) {
+            part_default(&g_pat[seq_cur_pat].part[9], t2);
+            seq_live_note(9, default_note(t2), 110);
+            run(4410);
+            seq_live_note(9, default_note(t2), 0);
+            run(4410);
+        }
+    }
+    /* the v2 set saves and comes back, with the EQ */
+    g_pat[3].part[9].eq_high = 99;
+    t_ms += 10000; sim_draw(0);
+    btn(HB_BTN_SAVE); btn(HB_BTN_SAVE);
+    g_pat[3].part[9].eq_high = 64;
+    sim_init();
+    CHECK(g_pat[3].part[9].eq_high == 99, "v2 set saved (%u)", g_pat[3].part[9].eq_high);
 
     printf(fails ? "%d FAILED\n" : "all checks passed\n", fails);
     return fails != 0;

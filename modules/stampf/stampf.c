@@ -3,12 +3,12 @@
  * 1.5 s still opens fm1-dock's picker), and takes MIDI clock in the audio interrupt.
  *
  * MIDI in (OPTIONS > MIDI CH ALL, fm1-dock's default):
- *   channels 1-8      notes play / record parts 1-8; CC 74 71 73 72 their knobs 1-4 (page A), CC 7 level,
+ *   channels 1-10     notes play / record parts 1-10; CC 74 71 73 72 their knobs 1-4 (page A), CC 7 level,
  *                     CC 1 (mod wheel) the LFO's depth, CC 91 reverb send, CC 94 delay send
- *   channel 10        notes 36-43 hit parts 1-8 (a drum pad)
+ *   channel 16        notes 36-45 hit parts 1-10 (a drum pad)
  *   program change    the pattern (0-15), on any channel
  *   clock, start, stop with GLOBAL > SYNC MIDI
- * MIDI out (GLOBAL page B > MIDI OUT): each part's notes on its channel 1-8, and / or clock and start / stop. */
+ * MIDI out (GLOBAL page B > MIDI OUT): each part's notes on its channel 1-10, and / or clock and start / stop. */
 #include "stampf.h"
 
 const hb_host_t *H;
@@ -38,6 +38,13 @@ static void glob_upgrade3(void)                 /* settings from before the reve
     G.verb_time = 80; G.verb_mix = 70;
 }
 
+static void glob_upgrade4(void)                 /* settings from before the PERFORM key */
+{
+    if (G.ver >= 4u) return;
+    G.ver = 4;
+    G.perf_mode = PF_RETRIG; G.perf_rate = 3; G.perf_amt = 80; G.perf_all = 0;
+}
+
 static int init(const hb_host_t *h)
 {
     H = h;
@@ -46,6 +53,9 @@ static int init(const hb_host_t *h)
     if (G.dly_div > 6u) G.dly_div = 4;
     glob_upgrade();
     glob_upgrade3();
+    glob_upgrade4();
+    if (G.perf_mode >= PF_MODES) G.perf_mode = PF_RETRIG;
+    if (G.perf_rate >= PF_RATES) G.perf_rate = 3;
     if (G.arp_mode > 4u) G.arp_mode = 0;
     if (G.arp_rate > 4u) G.arp_rate = 1;
     if (G.arp_oct > 3u) G.arp_oct = 0;
@@ -74,7 +84,7 @@ static void midi(uint32_t st, uint32_t d1, uint32_t d2)
         uint32_t vel = kind == 0x90u ? d2 : 0u;
         if (!G.note_in) return;
         if (ch < NPART) seq_live_note(ch, d1, vel);
-        else if (ch == 9u && d1 >= 36u && d1 < 36u + NPART) seq_live_note(d1 - 36u, 60u, vel);
+        else if (ch == 15u && d1 >= 36u && d1 < 36u + NPART) seq_live_note(d1 - 36u, 60u, vel);
         return;
     }
     if (kind == 0xB0u) {

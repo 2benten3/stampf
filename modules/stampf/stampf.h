@@ -1,7 +1,7 @@
 /* SPDX-License-Identifier: GPL-3.0-only */
-/* STAMPF: an 8-part groovebox for fm1-dock, after the Korg electribe 2, for tekno, tribe and acid.
+/* STAMPF: a 10-part groovebox for fm1-dock, after the Korg electribe 2, for tekno, tribe and acid.
  * Shared types and the calls between its files:
- *   dsp.c    the eight engines, the master effects (render() side, audio interrupt)
+ *   dsp.c    the 32 engines, each part's EQ, filter and pan, the master and PERFORM effects (audio interrupt)
  *   seq.c    the clock, the steps, the event queues (audio interrupt + main loop)
  *   ui.c     keys, knobs, pages, the screen (main loop)
  *   gfx.c    a 4-bit framebuffer, the font, the icons; sends only what changed
@@ -15,7 +15,7 @@
 #include "hb_module.h"
 
 #define SR        44100
-#define NPART     8
+#define NPART     10
 #define NSTEP     16                            /* steps a bar */
 #define NBAR      8                             /* bars a pattern, at most */
 #define NSLOT     (NSTEP * NBAR)                /* 128 steps a part */
@@ -23,7 +23,10 @@
 
 /* the engines a part can be */
 enum { T_KICK, T_SNARE, T_CLAP, T_HAT, T_PERC, T_ACID, T_STAB, T_NOISE,
-       T_DRONE, T_RUMBLE, T_METAL, T_VOX, NTYPE };   /* (new ones go at the end: saved sets keep their numbers) */
+       T_DRONE, T_RUMBLE, T_METAL, T_VOX,
+       T_K909, T_KGAB, T_K808, T_RIM, T_COWBELL, T_TOM, T_SHAKER, T_CYMBAL,
+       T_SUB, T_REESE, T_FMBASS, T_ACIDSQ, T_HOOVER, T_MALLET, T_ZAP, T_BLEEP,
+       T_TABLA, T_IMPACT, T_WIND, T_BITS, NTYPE };   /* (new ones go at the end: saved sets keep their numbers) */
 
 /* a step: fl's bits */
 #define ST_ON     0x80u
@@ -39,13 +42,18 @@ typedef struct {
     uint8_t level, drive, send;
     uint8_t lfo_rate;                           /* 0..8: 1/32 1/16 1/8 1/4 1/2 1 2 4 8 bars, with the tempo */
     uint8_t lfo_depth;                          /* 0..127, 0: off */
-    uint8_t lfo_dest;                           /* 0..3 the knobs of page A, 4 pitch, 5 level */
+    uint8_t lfo_dest;                           /* 0..3 the knobs of page A, 4 pitch, 5 level, 6 cutoff, 7 pan */
     uint8_t lfo_shape;                          /* 0 triangle, 1 ramp up, 2 ramp down, 3 square, 4 random */
     uint8_t verb;                               /* the reverb send, 0..127 */
+    uint8_t eq_low, eq_mid, eq_freq, eq_high;   /* the EQ: gains 64 = 0 dB (0 -18 dB, 127 +12 dB); the mid's place */
+    uint8_t flt_type;                           /* 0 off, 1 low-pass, 2 high-pass, 3 band-pass */
+    uint8_t flt_cut, flt_res;                   /* 0..127 */
+    uint8_t pan;                                /* 64 the middle */
 } part_t;
 #define LFO_RATES 9
-#define LFO_DESTS 6
+#define LFO_DESTS 8
 #define LFO_SHAPES 5
+#define PART_BYTES 21                           /* a part_t in the saved set */
 
 typedef struct {
     part_t part[NPART];
@@ -76,9 +84,15 @@ typedef struct {
     uint8_t arp_hold;                           /* 1: the notes stay after the keys are let go */
     uint8_t verb_time;                          /* 0..127 (ver 3) */
     uint8_t verb_mix;                           /* 0..127 */
-    uint8_t res[9];
+    uint8_t perf_mode;                          /* the PERFORM key (ver 4): see PF_ below */
+    uint8_t perf_rate;                          /* RETRIG: 0..6 = 1/4 1/8 1/8T 1/16 1/16T 1/32 1/64 */
+    uint8_t perf_amt;                           /* 0..127: how hard */
+    uint8_t perf_all;                           /* RETRIG: 0 the part selected, 1 every part */
+    uint8_t res[5];
 } glob_t;
 #define GLOB_MAGIC 0x314B5453u                  /* "STK1" */
+enum { PF_RETRIG, PF_DISTORT, PF_CRUSH, PF_HIPASS, PF_LOPASS, PF_DUB, PF_WASH, PF_MODES };
+#define PF_RATES 7
 
 extern pattern_t g_pat[NPAT];
 extern glob_t G;
@@ -91,7 +105,9 @@ void dsp_gate_off(uint32_t part);               /* melodic parts let go */
 void dsp_choke(uint32_t part);                  /* fade out fast */
 void dsp_render(float *l, float *r, uint32_t n);   /* n <= 32: adds the parts and the effects */
 void dsp_all_off(void);
-void dsp_mod(uint32_t part, uint32_t dest, float v);   /* the LFO: dest 0..3 knob (+-0.5), 4 semitones, 5 level factor */
+void dsp_mod(uint32_t part, uint32_t dest, float v);   /* the LFO: dest 0..3 knob (+-1), 4 semitones, 5 level factor,
+                                                          6 cutoff octaves, 7 pan (+-1); 9 none */
+extern volatile uint8_t dsp_perf;               /* the PERFORM effect sounding: PF_ + 1, 0 none (main loop sets it) */
 extern volatile uint8_t dsp_filter;             /* the DJ filter, 0..127, 64 off (not kept: a performance knob) */
 extern volatile uint32_t dsp_dly_len;           /* the delay in frames (seq.c sets it from the tempo) */
 
@@ -105,8 +121,8 @@ void seq_poll(void);                            /* main loop: MIDI out, recordin
 void seq_set_pattern(uint32_t p);               /* main loop: now, or at the loop's end when playing */
 extern volatile uint8_t seq_playing, seq_cur_pat, seq_next_pat;
 extern volatile uint16_t seq_pos;               /* the step playing, 0 .. bars * 16 - 1 */
-extern volatile uint8_t seq_mute, seq_solo;     /* bit per part */
-extern volatile uint8_t seq_roll;               /* 0 none, 1 1/8, 2 1/16, 3 1/32: the selected part retriggers */
+extern volatile uint16_t seq_mute, seq_solo;    /* bit per part */
+extern volatile uint8_t seq_roll;               /* 1: the PERFORM key's RETRIG is held */
 extern volatile uint8_t seq_roll_part;
 extern volatile uint8_t seq_flash[NPART];       /* counts up at every hit, for the LEDs and the screen */
 extern volatile uint8_t seq_rec;                /* live recording into the pattern */
@@ -124,7 +140,8 @@ int store_save(void);                           /* 0: saved */
 void pattern_default(pattern_t *p);
 void part_default(part_t *pt, uint32_t type);
 uint8_t default_note(uint32_t type);
-int is_melodic(uint32_t type);                  /* plays tunes: the keys start lower, steps slide */
+int is_melodic(uint32_t type);                  /* plays tunes: the keys follow its note */
+int is_gated(uint32_t type);                    /* held while the key or the gate is: slides, legato */
 
 /* ---- gfx.c (main loop) */
 void gfx_clear(uint32_t c);

@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>STAMPF simulator</title>
-<meta name="claude:search" content="A browser simulator of an 8-part groovebox module for the M-VAVE FM-1 pocket synth, in the spirit of the Korg electribe 2. Program 16-step patterns of up to 8 bars with kick, clap, hats, percussion, acid bass, stabs, noise, drones, rumble, metal and choir voices, a dark reverb, mute parts, add tempo-synced LFOs, play an arpeggiator, tweak knobs and hear it live. Shows a drawn FM-1 front panel with a working screen, keys, buttons and encoders, plus a German quick reference.">
+<meta name="claude:search" content="A browser simulator of a 10-part groovebox module for the M-VAVE FM-1 pocket synth, in the spirit of the Korg electribe 2. Program 16-step patterns of up to 8 bars with 32 engines from kicks and hats to acid, reese, hoover, drones and choir voices, per-part EQ and filter, a performance key for retrigger and momentary effects, a dark reverb, mute parts, add tempo-synced LFOs, play an arpeggiator, tweak knobs and hear it live. Shows a drawn FM-1 front panel with a working screen, keys, buttons and encoders, plus a German quick reference.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Barlow+Semi+Condensed:wght@500;600;700&display=swap" rel="stylesheet">
 <style>
@@ -28,7 +28,7 @@ select,.btn{min-height:44px;background:#1c1c1f;border:1px solid #333338;border-r
 :focus-visible{outline:2px solid var(--acc);outline-offset:2px}
 </style>
 <header>
-  <h1>STAMPF <small>Simulator · 8-Spur-Groovebox für das M-VAVE FM-1 (fm1-dock-Modul)</small></h1>
+  <h1>STAMPF <small>Simulator · 10-Spur-Groovebox für das M-VAVE FM-1 (fm1-dock-Modul)</small></h1>
   <div class="bar">
     <button class="btn" id="audio" type="button">Ton an</button>
     <label>MIDI in <select id="midiin"><option value="">aus</option></select></label>
@@ -95,16 +95,16 @@ kbd{font:600 14px/1 "Barlow Semi Condensed",sans-serif;background:#222226;border
     <h2>Am FM-1</h2>
     <dl>
       <dt>Weiße Tasten</dt><dd>Steps 1–16 des angezeigten Bars. Step gedrückt halten + Knob 1–4: Note, Velocity, Wahrscheinlichkeit, Ratchet (Drums) bzw. Slide (Acid/Stab)</dd>
-      <dt>Schwarze 1–8</dt><dd>Spur wählen</dd>
-      <dt>Schwarze 9–11</dt><dd>Roll halten: Spur wiederholt sich in 1/8, 1/16, 1/32</dd>
+      <dt>Schwarze 1–10</dt><dd>Spur wählen</dd>
+      <dt>Schwarze 11 (PERF)</dt><dd>Gedrückt halten: Retrigger oder ein Effekt auf alles (Distort, Crush, Hi-/Lo-Pass, Dub-Echo, Hall). Loslassen: alles wie vorher. Solange gehalten: Knob 1–4 = Modus, Rate, Stärke, Teil/Alle</dd>
       <dt>OCT − / +</dt><dd>Bar wechseln (im KEYS-Modus: Oktave)</dd>
       <dt>SELECT · PRESETS</dt><dd>Spur · Pattern (wechselt am Loop-Ende)</dd>
       <dt>ALGORITHM</dt><dd>Engine der gewählten Spur wechseln</dd>
-      <dt>SEQ · SCL</dt><dd>Steps · Mute (Tasten 1–8) / Solo (9–16)</dd>
+      <dt>SEQ · SCL</dt><dd>Steps · 1× Mute, 2× Solo (weiße Tasten 1–10), 3× zurück</dd>
       <dt>ARP</dt><dd>1× KEYS: die Tasten spielen die Spur. Nochmal: Arpeggiator an/aus. Einstellungen (Modus, Rate, Oktaven, Hold) auf der EDIT-Seite</dd>
-      <dt>LFO</dt><dd>LFO der Spur: Rate (1/32 bis 8 Bars, im Tempo), Tiefe, Ziel (Knob 1–4, Pitch, Level), Form</dd>
-      <dt>EDIT</dt><dd>Seite A: die 4 Knobs der Engine · Seite B: Level, Drive, Delay, Reverb</dd>
-      <dt>FX · GLO</dt><dd>DJ-Filter + Delay, mit EDIT: Drive, Volume, Hall · Tempo, Swing, Bars 1–8, Sync, MIDI</dd>
+      <dt>LFO</dt><dd>LFO der Spur: Rate (1/32 bis 8 Bars, im Tempo), Tiefe, Ziel (Knob 1–4, Pitch, Level, Cutoff, Pan), Form</dd>
+      <dt>EDIT</dt><dd>Blättert: A Engine · B Level, Drive, Delay, Reverb · EQ Low, Mid, Mid-Freq, High · Filter (LP/HP/BP), Cutoff, Reso, Pan</dd>
+      <dt>FX · GLO</dt><dd>DJ-Filter + Delay · EDIT: Drive, Volume, Hall · EDIT: Perform-Einstellungen · Tempo, Swing, Bars 1–8, Sync, MIDI</dd>
       <dt>ENV</dt><dd>Tools: Löschen, Kopieren, Random, Verdoppeln; weiße Taste 16 = Tap-Tempo</dd>
       <dt>REC · SAVE ×2</dt><dd>Aufnehmen, was du spielst · alles in den Flash speichern</dd>
     </dl>
@@ -113,7 +113,7 @@ kbd{font:600 14px/1 "Barlow Semi Condensed",sans-serif;background:#222226;border
     <h2>Am Mac-Keyboard</h2>
     <dl>
       <dt><kbd>1</kbd>–<kbd>8</kbd> <kbd>Q</kbd>–<kbd>I</kbd></dt><dd>Steps 1–16</dd>
-      <dt><kbd>A</kbd>–<kbd>K</kbd></dt><dd>Spuren 1–8 · <kbd>L</kbd> <kbd>Ö</kbd> <kbd>Ä</kbd> Roll</dd>
+      <dt><kbd>A</kbd>–<kbd>Ö</kbd></dt><dd>Spuren 1–10 · <kbd>Ä</kbd> Perform (halten)</dd>
       <dt><kbd>Leertaste</kbd> <kbd>↩</kbd></dt><dd>Play · Rec</dd>
       <dt><kbd>Y</kbd> <kbd>X</kbd></dt><dd>OCT − / +</dd>
       <dt><kbd>C</kbd> <kbd>V</kbd> <kbd>B</kbd> <kbd>N</kbd> <kbd>M</kbd></dt><dd>EDIT · LFO · Steps · Keys/Arp · Mute</dd>
@@ -124,9 +124,9 @@ kbd{font:600 14px/1 "Barlow Semi Condensed",sans-serif;background:#222226;border
     </dl>
   </div>
   <div>
-    <h2>12 Engines</h2>
+    <h2>32 Engines</h2>
     <dl>
-      <dt>KICK · SNARE · CLAP · HAT</dt><dd>Drums: Kick mit Punch und Click, Snare, 909-Clap, 808-Metall-Hat</dd>
+      <dt>KICK · SNARE · CLAP · HAT</dt><dd>Drums: Kick mit Punch und Click, Snare (neu, weicher), 909-Clap, 808-Metall-Hat</dd>
       <dt>PERC</dt><dd>FM-Trommel: Toms, Djembe, Congas, Rims, spielt Noten</dd>
       <dt>ACID · STAB</dt><dd>303-Line mit Slide und Accent · FM-Akkorde für Dub- und Rave-Stabs</dd>
       <dt>NOISE</dt><dd>Rauschen mit Resonanzfilter und Sweep: Risers, Zaps, Wind</dd>
@@ -134,6 +134,11 @@ kbd{font:600 14px/1 "Barlow Semi Condensed",sans-serif;background:#222226;border
       <dt>RUMBLE</dt><dd>Das dunkle Grollen zwischen den Kicks, mit Grit und Wobble</dd>
       <dt>METAL</dt><dd>Gong, Amboss, Ritual-Glocke: unharmonisches FM, klingt lang</dd>
       <dt>VOX</dt><dd>Dunkler Chor: Vokale U O A E I, mit dem LFO wandern sie</dd>
+      <dt>KICK909 · GABBER · KICK808</dt><dd>Club-Kick mit Tick · Hardcore-Kick, durchgeclippt · langer 808-Boom</dd>
+      <dt>RIM · COWBELL · TOM · SHAKER · CYMBAL</dt><dd>Rimshot · 808-Cowbell · Analog-Tom · Shaker mit Körnern · Ride/Crash mit Glocke</dd>
+      <dt>SUB · REESE · FM BASS · ACID SQ</dt><dd>Sub mit Glide · zwei verstimmte Sägen · FM-Bass · Acid mit Rechteck</dd>
+      <dt>HOOVER · MALLET · ZAP · BLEEP</dt><dd>Rave-Hoover · Marimba/Kalimba · Laser · Bleep-Techno</dd>
+      <dt>TABLA · IMPACT · WIND · BITS</dt><dd>Handtrommel mit Bend · Industrial-Schlag · Wind · Digital-Dreck</dd>
     </dl>
   </div>
   <p class="note">Hier läuft derselbe C-Code wie auf dem FM-1, nur mit einem nachgebauten fm1-dock drumherum. Gespeicherte Patterns bleiben in diesem Browser. Wie viel Rechenleistung STAMPF braucht, zeigt nur das echte Gerät (GLO → EDIT → CPU). MIDI geht in Chrome, nicht in Safari.</p>
@@ -158,7 +163,7 @@ const whites = [0, 2, 4, 6, 7, 9, 11, 12, 14, 16, 18, 19, 21, 23, 24, 26];
 whites.forEach((n, i) => KEYS.push([n, 61 + i * 73, 680, 62, 106, false, String(i + 1)]));
 [[1, 0], [3, 1], [5, 2], [8, 4], [10, 5], [13, 7], [15, 8], [17, 9], [20, 11], [22, 12], [25, 14]].forEach(([n, a], i) => {
   const cx = 61 + (a + 1) * 73 - 5.5;
-  KEYS.push([n, cx - 31, 574, 62, 94, true, i < 8 ? String(i + 1) : ['R8', 'R16', 'R32'][i - 8]]);
+  KEYS.push([n, cx - 31, 574, 62, 94, true, i < 10 ? String(i + 1) : 'PERF']);
 });
 const box = (x, y, w, h) => `left:${pct(x, 1280)};top:${pct(y, 820)};width:${pct(w, 1280)};height:${pct(h, 820)}`;
 ctl.innerHTML =

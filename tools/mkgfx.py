@@ -224,6 +224,110 @@ ICONS = {
 "   #     #  ",
 "    #####   ",
 "            "],
+'BELL': [   # a cowbell
+"    ####    ",
+"    #  #    ",
+"   ######   ",
+"   #    #   ",
+"  #      #  ",
+"  #      #  ",
+"  #      #  ",
+" #        # ",
+" #        # ",
+" ########## ",
+"            ",
+"            "],
+'EGG': [    # a shaker
+"            ",
+"    ####    ",
+"   #  # #   ",
+"  # #    #  ",
+"  #   #  #  ",
+"  #  #   #  ",
+"  # #  # #  ",
+"  #   #  #  ",
+"   # #  #   ",
+"    ####    ",
+"            ",
+"            "],
+'WAVE': [   # a round wave: sub, FM, bleep
+"            ",
+"            ",
+"  ##        ",
+" #  #       ",
+"#    #     #",
+"#    #     #",
+"      #    #",
+"      #   # ",
+"       ###  ",
+"            ",
+"            ",
+"            "],
+'HOOVER': [ # a swoop up
+"          ##",
+"         #  ",
+"        #   ",
+"       #    ",
+"      #     ",
+"   ###      ",
+"  #         ",
+" #          ",
+"#           ",
+"            ",
+"            ",
+"            "],
+'MALLET': [ # a mallet
+"        ### ",
+"       #####",
+"       #####",
+"      # ### ",
+"     #      ",
+"    #       ",
+"   #        ",
+"  #         ",
+" #          ",
+"#           ",
+"            ",
+"            "],
+'BOLT': [   # a zap
+"      ####  ",
+"     ####   ",
+"    ####    ",
+"   ####     ",
+"  ########  ",
+"     ####   ",
+"    ####    ",
+"   ###      ",
+"  ##        ",
+" #          ",
+"            ",
+"            "],
+'BURST': [  # an impact
+"     #      ",
+"  #  #  #   ",
+"   # # #    ",
+"    ###     ",
+"#########   ",
+"    ###     ",
+"   # # #    ",
+"  #  #  #   ",
+"     #      ",
+"            ",
+"            ",
+"            "],
+'BITS': [   # pixels
+"##  ##  ##  ",
+"##  ##  ##  ",
+"  ##  ##  ##",
+"  ##  ##  ##",
+"##      ##  ",
+"##      ##  ",
+"    ##    ##",
+"    ##    ##",
+"##  ##  ##  ",
+"##  ##  ##  ",
+"            ",
+"            "],
 }
 
 # the logo: a sound system stack, 2 x 3 boxes with cones (16 x 16)
@@ -271,13 +375,21 @@ def main():
     lines.append("};")
     lines.append("")
     lines.append("/* 12 x 12 part icons, in the engines' order: 12 rows a picture, bit 11 the left column */")
-    order = ['KICK', 'SNARE', 'CLAP', 'HAT', 'PERC', 'ACID', 'STAB', 'NOISE', 'DRONE', 'RUMBLE', 'METAL', 'VOX']
+    order = ['KICK', 'SNARE', 'CLAP', 'HAT', 'PERC', 'ACID', 'STAB', 'NOISE', 'DRONE', 'RUMBLE', 'METAL', 'VOX',
+             'BELL', 'EGG', 'WAVE', 'HOOVER', 'MALLET', 'BOLT', 'BURST', 'BITS']
+    # the engines' pictures, in the engines' order (stampf.h's enum)
+    engine_icon = ['KICK', 'SNARE', 'CLAP', 'HAT', 'PERC', 'ACID', 'STAB', 'NOISE', 'DRONE', 'RUMBLE', 'METAL', 'VOX',
+                   'KICK', 'KICK', 'KICK', 'MALLET', 'BELL', 'SNARE', 'EGG', 'HAT',
+                   'WAVE', 'DRONE', 'WAVE', 'ACID', 'HOOVER', 'MALLET', 'BOLT', 'WAVE',
+                   'PERC', 'BURST', 'NOISE', 'BITS']
     lines.append(f"static const uint16_t ICON12[{len(order)}][12] = {{")
     for name in order:
         p = ICONS[name]
         assert len(p) == 12, name
         lines.append("    {" + ", ".join(f"0x{v:03X}" for v in rows(p, 12)) + "},  /* " + name + " */")
     lines.append("};")
+    lines.append("/* which picture each engine shows */")
+    lines.append(f"static const uint8_t ENGINE_ICON[{len(engine_icon)}] = {{" + ", ".join(str(order.index(n)) for n in engine_icon) + "};")
     lines.append("static const uint16_t LOGO16[16] = {" + ", ".join(f"0x{v:04X}" for v in rows(LOGO, 16)) + "};")
     lines.append("#endif")
     out = Path(__file__).resolve().parent.parent / "modules" / "stampf" / "gfx_data.h"

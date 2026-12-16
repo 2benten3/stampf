@@ -19,12 +19,12 @@ int main(void)
         for (i = 0; i < NPART; i++) part_default(&g_pat[0].part[i], t);
         dsp_init();
         dsp_trigger(0, default_note(t), 110, 0);
-        static const char *const NM[NTYPE] = {"KICK", "SNARE", "CLAP", "HAT", "PERC", "ACID", "STAB", "NOISE", "DRONE", "RUMBLE", "METAL", "VOX"};
+        static const char *const NM[NTYPE] = {"KICK", "SNARE", "CLAP", "HAT", "PERC", "ACID", "STAB", "NOISE", "DRONE", "RUMBLE", "METAL", "VOX", "K909", "KGAB", "K808", "RIM", "COWBELL", "TOM", "SHAKER", "CYMBAL", "SUB", "REESE", "FMBASS", "ACIDSQ", "HOOVER", "MALLET", "ZAP", "BLEEP", "TABLA", "IMPACT", "WIND", "BITS"};
         printf("%-7s", NM[t]);
         for (w = 0; w < 20; w++) {              /* 2 s */
             double s = 0;
             uint32_t b;
-            if (t == T_ACID && w == 2) dsp_gate_off(0);
+            if (is_gated(t) && w == 2) dsp_gate_off(0);
             for (b = 0; b < 138; b++) {
                 for (i = 0; i < 32; i++) l[i] = r[i] = 0;
                 dsp_render(l, r, 32);

@@ -135,7 +135,10 @@ int main(int argc, char **argv)
            pat, peak, 20 * log10(peak / 32767.0), clips, nans, sum / (frames / 256), worst, midi_count, led_count);
     /* a few pages for the eye */
     btn(HB_BTN_EDIT); sim_draw(1); shot(dir, "soundB");
+    btn(HB_BTN_EDIT); sim_draw(1); shot(dir, "eq");
+    btn(HB_BTN_EDIT); sim_draw(1); shot(dir, "filter");
     btn(HB_BTN_EDIT);
+    sim_event(HB_EV_KEY_DOWN | 25, 0); sim_draw(1); shot(dir, "perform"); sim_event(HB_EV_KEY_UP | 25, 0);
     btn(HB_BTN_FX); sim_draw(1); shot(dir, "fx");
     btn(HB_BTN_GLO); sim_draw(1); shot(dir, "global");
     btn(HB_BTN_GLO);

@@ -11,7 +11,7 @@
 
 static uint8_t fb[W * HT / 2];
 static uint32_t band_hash[NBANDS];
-static uint16_t line[W * BAND * 4];             /* up to 4 bands at once, as the panel takes them */
+static uint16_t line[W * BAND * 2];             /* up to 2 bands at once, as the panel takes them */
 
 /* the palette: night, greys, one fluo accent (a hi-vis yellow), red for recording */
 #define RGB(r, g, b) ((uint16_t)((((r) & 0xF8u) << 8) | (((g) & 0xFCu) << 3) | ((b) >> 3)))
@@ -97,10 +97,12 @@ int32_t gfx_text(int32_t x, int32_t y, const char *s, uint32_t c, int32_t scale)
 void gfx_icon(int32_t x, int32_t y, uint32_t type, uint32_t c)
 {
     uint32_t r, k;
+    const uint16_t *ic;
     if (type >= NTYPE) return;
+    ic = ICON12[ENGINE_ICON[type]];
     for (r = 0; r < 12; r++)
         for (k = 0; k < 12; k++)
-            if (ICON12[type][r] & (0x800u >> k)) gfx_pixel(x + (int32_t)k, y + (int32_t)r, c);
+            if (ic[r] & (0x800u >> k)) gfx_pixel(x + (int32_t)k, y + (int32_t)r, c);
 }
 
 void gfx_logo_s(int32_t x, int32_t y, uint32_t c, int32_t scale)
@@ -150,7 +152,7 @@ void gfx_flush(uint32_t full)
         if (changed) {
             if (!run) start = b;
             run++;
-            if (run == 4u) { send(start, run); run = 0; }
+            if (run == 2u) { send(start, run); run = 0; }
         } else if (run) {
             send(start, run);
             run = 0;

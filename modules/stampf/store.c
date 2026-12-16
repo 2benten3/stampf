@@ -16,20 +16,60 @@ static const uint8_t DEF_P[NTYPE][4] = {
     {40, 55, 50, 40},   /* RUMBLE tune decay grit wobble */
     {55, 60, 40, 60},   /* METAL  tune decay ratio bright */
     {30, 65, 50, 50},   /* VOX    vowel length detune tone */
+    {45, 50, 50, 45},   /* K909   tune decay attack pitch */
+    {40, 60, 50, 70},   /* KGAB   tune decay pitch dist */
+    {40, 75, 40, 30},   /* K808   tune decay sweep tone */
+    {64, 40, 60, 50},   /* RIM    tune decay body snap */
+    {64, 50, 64, 40},   /* COWBELL tune decay tone shape */
+    {50, 55, 50, 30},   /* TOM    tune decay pitch noise */
+    {64, 40, 30, 0},    /* SHAKER tone decay attack grain */
+    {64, 75, 60, 30},   /* CYMBAL tune decay tone bell */
+    {20, 40, 20, 30},   /* SUB    shape decay glide sub */
+    {55, 60, 40, 40},   /* REESE  cutoff detune reso decay */
+    {40, 60, 50, 40},   /* FMBASS ratio fm decay bite */
+    {42, 95, 85, 45},   /* ACIDSQ cutoff reso envmod decay */
+    {60, 60, 60, 60},   /* HOOVER tone detune bend decay */
+    {40, 55, 30, 40},   /* MALLET tone decay ratio hard */
+    {80, 40, 40, 20},   /* ZAP    pitch decay speed wave */
+    {20, 30, 40, 80},   /* BLEEP  wave decay pitch tone */
+    {50, 55, 80, 40},   /* TABLA  tune decay bend slap */
+    {40, 60, 60, 40},   /* IMPACT tune decay sweep crunch */
+    {50, 70, 50, 40},   /* WIND   tone length motion reso */
+    {64, 40, 60, 30},   /* BITS   rate decay bits chaos */
 };
 static const uint8_t DEF_B[NTYPE][4] = {        /* level drive delay reverb */
     {112, 30, 0, 0}, {96, 10, 12, 10}, {96, 0, 22, 25}, {84, 0, 0, 0},
     {92, 0, 24, 15}, {94, 55, 30, 0}, {84, 0, 64, 40}, {70, 0, 55, 50},
-    {80, 0, 20, 80}, {96, 40, 0, 0}, {80, 0, 40, 65}, {84, 0, 15, 80}};
+    {80, 0, 20, 80}, {96, 40, 0, 0}, {80, 0, 40, 65}, {84, 0, 15, 80},
+    {112, 20, 0, 0}, {100, 0, 0, 0}, {112, 0, 0, 0}, {90, 0, 10, 15},   /* K909 KGAB K808 RIM */
+    {84, 0, 15, 10}, {92, 0, 10, 20}, {80, 0, 10, 10}, {76, 0, 0, 20},  /* COWBELL TOM SHAKER CYMBAL */
+    {100, 0, 0, 0}, {92, 20, 0, 0}, {92, 0, 0, 0}, {94, 55, 30, 0},     /* SUB REESE FMBASS ACIDSQ */
+    {80, 20, 30, 50}, {84, 0, 30, 40}, {90, 0, 40, 30}, {92, 0, 45, 20},/* HOOVER MALLET ZAP BLEEP */
+    {92, 0, 10, 25}, {90, 30, 20, 50}, {72, 0, 20, 80}, {84, 0, 30, 10}};   /* TABLA IMPACT WIND BITS */
 
 uint8_t default_note(uint32_t type)
 {
-    return type == T_ACID || type == T_DRONE || type == T_VOX ? 45u : type == T_STAB ? 57u : 60u;
+    switch (type) {
+    case T_ACID: case T_ACIDSQ: case T_DRONE: case T_VOX: return 45u;
+    case T_SUB: case T_REESE: case T_FMBASS: return 33u;
+    case T_STAB: case T_HOOVER: return 57u;
+    case T_MALLET: case T_BLEEP: return 69u;
+    default: return 60u;
+    }
 }
 
 int is_melodic(uint32_t type)
 {
-    return type == T_ACID || type == T_STAB || type == T_DRONE || type == T_VOX;
+    switch (type) {
+    case T_ACID: case T_ACIDSQ: case T_STAB: case T_DRONE: case T_VOX: case T_SUB: case T_REESE:
+    case T_FMBASS: case T_HOOVER: case T_MALLET: case T_BLEEP: case T_ZAP: case T_BITS: return 1;
+    default: return 0;
+    }
+}
+
+int is_gated(uint32_t type)
+{
+    return type == T_ACID || type == T_ACIDSQ || type == T_SUB || type == T_REESE || type == T_FMBASS || type == T_HOOVER;
 }
 
 void part_default(part_t *pt, uint32_t type)
@@ -42,13 +82,19 @@ void part_default(part_t *pt, uint32_t type)
     pt->drive = DEF_B[type][1];
     pt->send = DEF_B[type][2];
     pt->verb = DEF_B[type][3];
-    pt->lfo_rate = 6;                           /* 2 bars */
+    pt->lfo_rate = 4;                           /* 1/2 bar: you hear it move */
     pt->lfo_depth = 0;
     pt->lfo_dest = 0;
     pt->lfo_shape = 0;
+    pt->eq_low = pt->eq_mid = pt->eq_high = 64;
+    pt->eq_freq = 64;
+    pt->flt_type = 0;
+    pt->flt_cut = 127;
+    pt->flt_res = 20;
+    pt->pan = 64;
 }
 
-static const uint8_t KIT[NPART] = {T_KICK, T_CLAP, T_HAT, T_HAT, T_PERC, T_ACID, T_STAB, T_NOISE};
+static const uint8_t KIT[NPART] = {T_KICK, T_CLAP, T_HAT, T_HAT, T_PERC, T_ACID, T_STAB, T_NOISE, T_RUMBLE, T_RIM};
 
 static void steps_clear(pattern_t *p, uint32_t part)
 {
@@ -200,10 +246,12 @@ void store_factory(void)
 }
 
 /* ---- the set in flash: a stream over banks 1.. of 8176 bytes
- *   "STK4", u16 length, u8 banks, u8 0; then a pattern after the other: u8 bars, 8 x part_t (13 bytes: type,
- *   p0..p3, level, drive, send, LFO rate, depth, destination, shape, reverb; "STK3" has 12: no reverb, "STK2"
- *   8: no LFO),
- *   and a part after the other: u8 count, count x (u8 step, note, vel, fl) for the steps not as cleared */
+ *   "STK5", u16 length, u8 banks, u8 parts (10); then a pattern after the other: u8 bars, the parts (21 bytes
+ *   each: type, p0..p3, level, drive, send, LFO rate, depth, destination, shape, reverb, EQ low, mid, freq,
+ *   high, filter type, cutoff, resonance, pan), and a part after the other: u8 count, count x (u8 step, note,
+ *   vel, fl) for the steps not as cleared.
+ *   The sets of v1 still load: "STK4" 8 parts of 13 bytes (no EQ, filter, pan), "STK3" 12 (no reverb),
+ *   "STK2" 8 (no LFO); their parts 9 and 10 start as the kit's. */
 #define MAXBANK 8u
 static uint8_t buf[HB_BANK_MAX];
 static uint32_t bpos, bidx, total, dry, err;
@@ -229,8 +277,8 @@ static int step_set(const pattern_t *p, uint32_t part, uint32_t s)
 static void write_all(uint32_t banks)
 {
     uint32_t i, k, s;
-    put('S'); put('T'); put('K'); put('4');
-    put(total & 0xFFu); put(total >> 8); put(banks); put(0);
+    put('S'); put('T'); put('K'); put('5');
+    put(total & 0xFFu); put(total >> 8); put(banks); put(NPART);
     for (i = 0; i < NPAT; i++) {
         const pattern_t *p = &g_pat[i];
         put(p->bars);
@@ -239,6 +287,8 @@ static void write_all(uint32_t banks)
             put(pt->type); put(pt->p[0]); put(pt->p[1]); put(pt->p[2]); put(pt->p[3]);
             put(pt->level); put(pt->drive); put(pt->send);
             put(pt->lfo_rate); put(pt->lfo_depth); put(pt->lfo_dest); put(pt->lfo_shape); put(pt->verb);
+            put(pt->eq_low); put(pt->eq_mid); put(pt->eq_freq); put(pt->eq_high);
+            put(pt->flt_type); put(pt->flt_cut); put(pt->flt_res); put(pt->pan);
         }
         for (k = 0; k < NPART; k++) {
             uint32_t c = 0;
@@ -290,22 +340,30 @@ static int get(void)
 
 int store_load(void)
 {
-    uint32_t i, k, j, nb;
+    uint32_t i, k, j, nb, np = 8;
     int c, v;
     static pattern_t tmp;                       /* one pattern checked before it is taken */
     if (!HB_HOST_HAS(H, bank_load_n)) return -1;
     rlen = 0; bpos = 0; rbank = 1;
     if (get() != 'S' || get() != 'T' || get() != 'K') return -1;
     v = get();
-    if (v < '2' || v > '4') return -1;
-    nb = v == '4' ? 13u : v == '3' ? 12u : 8u;
-    for (i = 0; i < 4; i++) if (get() < 0) return -1;
+    if (v < '2' || v > '5') return -1;
+    nb = v == '5' ? PART_BYTES : v == '4' ? 13u : v == '3' ? 12u : 8u;
+    for (i = 0; i < 3; i++) if (get() < 0) return -1;
+    c = get();
+    if (c < 0) return -1;
+    if (v == '5') { np = (uint32_t)c; if (np < 1u || np > NPART) return -1; }
     for (i = 0; i < NPAT; i++) {
         c = get();
         if (c < 1 || c > NBAR) return -1;
         tmp.bars = (uint8_t)c;
         for (k = 0; k < NPART; k++) {
-            uint8_t b[13] = {0, 0, 0, 0, 0, 0, 0, 0, 6, 0, 0, 0, 0};
+            uint8_t b[PART_BYTES] = {0, 0, 0, 0, 0, 0, 0, 0, 6, 0, 0, 0, 0, 64, 64, 64, 64, 0, 127, 20, 64};
+            if (k >= np) {                      /* a part the saved set doesn't have */
+                part_default(&tmp.part[k], KIT[k]);
+                steps_clear(&tmp, k);
+                continue;
+            }
             for (j = 0; j < nb; j++) { c = get(); if (c < 0) return -1; b[j] = (uint8_t)c; }
             if (b[0] >= NTYPE) return -1;
             tmp.part[k].type = b[0];
@@ -314,11 +372,15 @@ int store_load(void)
             tmp.part[k].lfo_dest = b[10] < LFO_DESTS ? b[10] : 0u;
             tmp.part[k].lfo_shape = b[11] < LFO_SHAPES ? b[11] : 0u;
             tmp.part[k].verb = b[12] & 127u;
+            tmp.part[k].eq_low = b[13] & 127u; tmp.part[k].eq_mid = b[14] & 127u;
+            tmp.part[k].eq_freq = b[15] & 127u; tmp.part[k].eq_high = b[16] & 127u;
+            tmp.part[k].flt_type = b[17] < 4u ? b[17] : 0u;
+            tmp.part[k].flt_cut = b[18] & 127u; tmp.part[k].flt_res = b[19] & 127u; tmp.part[k].pan = b[20] & 127u;
             for (j = 0; j < 4; j++) tmp.part[k].p[j] = b[1 + j] & 127u;
             tmp.part[k].level = b[5] & 127u; tmp.part[k].drive = b[6] & 127u; tmp.part[k].send = b[7] & 127u;
             steps_clear(&tmp, k);
         }
-        for (k = 0; k < NPART; k++) {
+        for (k = 0; k < np; k++) {
             int n = get();
             if (n < 0 || n > (int)NSLOT) return -1;
             while (n-- > 0) {

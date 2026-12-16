@@ -7,7 +7,8 @@
 pattern_t g_pat[NPAT];
 volatile uint8_t seq_playing, seq_cur_pat, seq_next_pat;
 volatile uint16_t seq_pos;
-volatile uint8_t seq_mute, seq_solo, seq_roll, seq_roll_part, seq_rec;
+volatile uint16_t seq_mute, seq_solo;
+volatile uint8_t seq_roll, seq_roll_part, seq_rec;
 volatile uint8_t seq_flash[NPART];
 volatile uint32_t seq_load;
 volatile uint8_t seq_phase;                     /* 0..255 through the step playing (for recording) */
@@ -52,6 +53,8 @@ static uint8_t rat_left[NPART];
 static float rat_int[NPART], rat_t[NPART];
 static uint8_t rat_note[NPART], rat_vel[NPART];
 static float roll_t;
+static int32_t roll_anchor = -1;                /* RETRIG repeats the step where the key went down */
+static const float RETRIG_STEPS[PF_RATES] = {4.0f, 2.0f, 1.3333333f, 1.0f, 0.6666667f, 0.5f, 0.25f};
 static int16_t rec_skip[NPART];                 /* a step just recorded: not played again this pass */
 static uint32_t frames;                         /* frames rendered, ever */
 /* MIDI clock in */
@@ -113,13 +116,13 @@ static void fire(uint32_t s)
         const step_t *st = &pat->step[p][s];
         const step_t *prev = &pat->step[p][s ? s - 1u : n - 1u];
         const step_t *next = &pat->step[p][s + 1u < n ? s + 1u : 0u];
-        uint32_t ty = pat->part[p].type, melodic = ty == T_ACID || ty == T_STAB, legato;
+        uint32_t ty = pat->part[p].type, melodic = (uint32_t)is_gated(ty) || ty == T_STAB, legato;
         float gate;
         if (rec_skip[p] == (int16_t)s) { rec_skip[p] = -1; continue; }
         if (!(st->fl & ST_ON) || !part_audible(p)) continue;
-        if (seq_roll && p == seq_roll_part) continue;   /* the roll plays it */
+        if (seq_roll && (G.perf_all || p == seq_roll_part)) continue;   /* RETRIG plays it */
         if (ST_PROB(st->fl) && (urand() & 7u) < ST_PROB(st->fl)) continue;
-        legato = ty == T_ACID && (prev->fl & ST_ON) && (prev->fl & ST_SLIDE) && gate_left[p] != 0;
+        legato = is_gated(ty) && (prev->fl & ST_ON) && (prev->fl & ST_SLIDE) && gate_left[p] != 0;
         gate = step_len * 0.55f;
         if (melodic && (st->fl & ST_SLIDE) && (next->fl & ST_ON)) gate = -1.0f;
         hit(p, st->note, st->vel, legato, gate);
@@ -202,7 +205,7 @@ static void take_events(void)
         if (e.kind == EV_NOTE) {
             if (e.vel) {
                 uint32_t ty = g_pat[seq_cur_pat].part[e.part].type;
-                hit(e.part, e.note, e.vel, 0, ty == T_ACID || ty == T_STAB ? -1.0f : step_len * 0.5f);
+                hit(e.part, e.note, e.vel, 0, is_gated(ty) || ty == T_STAB ? -1.0f : step_len * 0.5f);
             } else {
                 dsp_gate_off(e.part);
                 gate_left[e.part] = 0;
@@ -272,9 +275,12 @@ static void lfos(uint32_t n)
         }
         d = (float)pt->lfo_depth * (1.0f / 127.0f);
         seq_lfo[p] = (int8_t)(v * 64.0f * d);
-        if (pt->lfo_dest < 4u) dsp_mod(p, pt->lfo_dest, v * d * 0.5f);
+        /* (v2: twice as deep as before: a full turn of the knob each way at the top) */
+        if (pt->lfo_dest < 4u) dsp_mod(p, pt->lfo_dest, v * d);
         else if (pt->lfo_dest == 4u) dsp_mod(p, 4u, v * d * 12.0f);
-        else dsp_mod(p, 5u, 1.0f - d * (0.5f - 0.5f * v));
+        else if (pt->lfo_dest == 5u) dsp_mod(p, 5u, 1.0f - d * (0.5f - 0.5f * v));
+        else if (pt->lfo_dest == 6u) dsp_mod(p, 6u, v * d * 4.0f);
+        else dsp_mod(p, 7u, v * d);
     }
 }
 
@@ -373,20 +379,27 @@ static void chunk(uint32_t n)
                 hit(p, rat_note[p], rat_vel[p], 0, rat_int[p] * 0.5f);
             }
         }
-        /* the roll: the selected part over and over, at 1/8, 1/16 or 1/32 */
+        /* RETRIG (the PERFORM key): the step where the key went down, over and over, at its rate;
+         * the part selected, or every part (a beat repeat) */
         if (seq_roll) {
-            float iv = step_len * (seq_roll == 1u ? 2.0f : seq_roll == 2u ? 1.0f : 0.5f);
-            uint32_t rp = seq_roll_part < NPART ? seq_roll_part : 0u;
+            float iv = step_len * RETRIG_STEPS[G.perf_rate < PF_RATES ? G.perf_rate : 3u];
+            uint32_t rp = seq_roll_part < NPART ? seq_roll_part : 0u, q;
+            if (roll_anchor < 0) roll_anchor = cur < 0 ? 0 : cur;
             roll_t += (float)n;
             if (roll_t >= iv) {
-                const step_t *st = &g_pat[seq_cur_pat].step[rp][cur < 0 ? 0 : cur];
                 roll_t -= iv;
                 if (roll_t > iv) roll_t = 0.0f;
-                if (part_audible(rp))
-                    hit(rp, st->note, st->vel > 20u ? st->vel : 100u, 0, iv * 0.5f);
+                for (q = 0; q < NPART; q++) {
+                    const step_t *st = &g_pat[seq_cur_pat].step[q][roll_anchor];
+                    if (!G.perf_all && q != rp) continue;
+                    if (!part_audible(q)) continue;
+                    if (G.perf_all && !(st->fl & ST_ON)) continue;
+                    hit(q, st->note, st->vel > 20u ? st->vel : 100u, 0, iv * 0.5f);
+                }
             }
         } else {
-            roll_t = 1e9f;                      /* the first roll hit comes at once */
+            roll_t = 1e9f;                      /* the first hit comes at once */
+            roll_anchor = -1;
         }
     }
     /* gates */

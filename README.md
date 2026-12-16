@@ -1,6 +1,6 @@
 # STAMPF
 
-An 8-track groovebox for the **M-VAVE FM-1**, made for tekno, tribe and acid.
+A 10-track groovebox for the **M-VAVE FM-1**, made for tekno, tribe and acid.
 It runs as a module on [fm1-dock](https://github.com/joakimeriksson/fm1-dock).
 
 ## Install
@@ -16,25 +16,31 @@ It runs as a module on [fm1-dock](https://github.com/joakimeriksson/fm1-dock).
 | Control | Does |
 | --- | --- |
 | White keys | Steps 1–16. Hold a step + knobs: note, velocity, chance, ratchet / slide |
-| Black keys 1–8 | Select track |
-| Black keys 9–11 | Roll (hold) |
+| Black keys 1–10 | Select track |
+| Black key 11 (PERF) | Hold: retrigger or a momentary effect (distort, crush, high-pass, low-pass, dub, wash). While held, knobs 1–4 = mode, rate, amount, track/all |
 | OCT − / + | Previous / next bar |
 | SELECT | Track |
 | PRESETS | Pattern |
 | ALGORITHM | Engine of the track |
 | KNOB 1–4 | Sound |
-| EDIT | Page B: level, drive, delay, reverb |
-| LFO | LFO of the track |
+| EDIT | More pages: level/drive/delay/reverb · EQ (low, mid, mid freq, high) · filter (LP/HP/BP), cutoff, reso, pan |
+| LFO | LFO of the track (targets: knobs 1–4, pitch, level, cutoff, pan) |
 | FX | Filter, delay, reverb, master |
 | GLO | Tempo, swing, bars, sync, MIDI |
-| SCL | Mute (keys 1–8) / solo (keys 9–16) |
+| SCL | Once: mute, twice: solo (white keys 1–10) |
 | ARP | Keyboard; press again for the arpeggiator |
 | ENV | Tools: clear, copy, random, double, tap tempo |
 | SAVE | Press twice to save |
 
 ## Engines
 
-KICK, SNARE, CLAP, HAT, PERC, ACID, STAB, NOISE, DRONE, RUMBLE, METAL, VOX
+32 engines:
+
+KICK, KICK909, GABBER, KICK808, SNARE, CLAP, RIM, HAT, SHAKER, CYMBAL, COWBELL, TOM, PERC, TABLA,
+ACID, ACID SQ, SUB, REESE, FM BASS, STAB, HOOVER, MALLET, BLEEP, ZAP,
+NOISE, DRONE, RUMBLE, METAL, VOX, IMPACT, WIND, BITS
+
+Saved sets from v1 still load.
 
 ## Back to the factory firmware
 
