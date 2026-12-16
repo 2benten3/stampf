@@ -5,7 +5,7 @@
  *   seq.c    the clock, the steps, the event queues (audio interrupt + main loop)
  *   ui.c     keys, knobs, pages, the screen (main loop)
  *   gfx.c    a 4-bit framebuffer, the font, the icons; sends only what changed
- *   store.c  patterns and settings in flash, the factory patterns
+ *   store.c  patterns and settings in flash, the factory pattern
  *   stampf.c the module descriptor: what fm1-dock calls
  * Rules of the chip (fm1-dock docs/RULES.md): no double (every literal ends in f), no 64-bit division,
  * render() never waits and calls nothing of the host's. */
@@ -107,6 +107,7 @@ void dsp_render(float *l, float *r, uint32_t n);   /* n <= 32: adds the parts an
 void dsp_all_off(void);
 void dsp_mod(uint32_t part, uint32_t dest, float v);   /* the LFO: dest 0..3 knob (+-1), 4 semitones, 5 level factor,
                                                           6 cutoff octaves, 7 pan (+-1); 9 none */
+extern volatile uint8_t dsp_shed;               /* the CPU guard: voices to fade out at the next block (seq.c sets it) */
 extern volatile uint8_t dsp_perf;               /* the PERFORM effect sounding: PF_ + 1, 0 none (main loop sets it) */
 extern volatile uint8_t dsp_filter;             /* the DJ filter, 0..127, 64 off (not kept: a performance knob) */
 extern volatile uint32_t dsp_dly_len;           /* the delay in frames (seq.c sets it from the tempo) */
@@ -127,6 +128,7 @@ extern volatile uint8_t seq_roll_part;
 extern volatile uint8_t seq_flash[NPART];       /* counts up at every hit, for the LEDs and the screen */
 extern volatile uint8_t seq_rec;                /* live recording into the pattern */
 extern volatile uint32_t seq_load;              /* render's last time, in 1/1000 of a block */
+extern volatile uint32_t seq_load_peak;         /* its peak, slowly let go: what the CPU page shows */
 extern volatile int8_t seq_lfo[NPART];          /* each part's LFO now, -64..64 (0: off), for the screen */
 void seq_arp_key(uint32_t part, uint32_t note, uint32_t vel);   /* main loop: KEYS with the arpeggiator on; vel 0 up */
 void seq_arp_clear(void);                       /* main loop: the arpeggiator lets go of everything */

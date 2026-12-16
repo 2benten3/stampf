@@ -56,8 +56,17 @@ void gfx_rect(int32_t x, int32_t y, int32_t w, int32_t h, uint32_t c)
     if (y < 0) { h += y; y = 0; }
     if (x + w > W) w = W - x;
     if (y + h > HT) h = HT - y;
-    for (j = y; j < y + h; j++)
-        for (i = x; i < x + w; i++) gfx_pixel(i, j, c);
+    if (w <= 0 || h <= 0) return;
+    {
+        uint8_t lo = (uint8_t)(c & 15u), hi = (uint8_t)(lo << 4), both = (uint8_t)(lo | hi);
+        for (j = y; j < y + h; j++) {           /* a row: its odd first pixel, whole bytes, its last pixel */
+            uint32_t p = (uint32_t)(j * W + x), e = p + (uint32_t)w;
+            if (p & 1u) { fb[p >> 1] = (uint8_t)((fb[p >> 1] & 0x0Fu) | hi); p++; }
+            for (; p + 1u < e; p += 2u) fb[p >> 1] = both;
+            if (p < e) fb[p >> 1] = (uint8_t)((fb[p >> 1] & 0xF0u) | lo);
+        }
+    }
+    (void)i;
 }
 
 void gfx_frame(int32_t x, int32_t y, int32_t w, int32_t h, uint32_t c)

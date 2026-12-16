@@ -42,6 +42,8 @@ NOISE, DRONE, RUMBLE, METAL, VOX, IMPACT, WIND, BITS
 
 Saved sets from v1 still load.
 
+If the FM-1 ever runs short of CPU, STAMPF fades out the quietest sound for a moment instead of being stopped. GLO → EDIT shows the CPU peak.
+
 ## Back to the factory firmware
 
 Use [M-VAVE's updater](https://open.m-vave.com/fm1-workbench). If the FM-1 doesn't start, hold **OCT −** while switching it on.

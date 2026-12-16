@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-3.0-only */
-/* STAMPF's memory: the default sounds, the factory patterns, and the whole set of 16 patterns in the
+/* STAMPF's memory: the default sounds, the factory pattern, and the whole set of 16 patterns in the
  * module's flash banks (fm1-dock's bank_save_n: 8176 bytes a bank, the steps that are set only). */
 #include "stampf.h"
 
@@ -131,14 +131,6 @@ static const int8_t N_PERC1[16] = {0, 0, 0, 5, 0, 0, 0, 0, 0, 0, 7, 0, 0, 5, 0, 
 static const int8_t N_ACID1[32] = {
     0, 0, 12, 0, 3, 0, -2, 12, 0, 7, 0, 5, 0, 3, 0, -2,
     0, 0, 12, 0, 3, 0, -2, 12, 0, 7, 0, 5, 0, 10, 12, 15};
-static const int8_t N_TOM[16] = {0, 0, 0, 0, 0, 0, 5, 0, 0, 0, 0, 3, 0, 0, 7, 0};
-static const int8_t N_CONGA[16] = {0, 0, 0, 0, 0, 0, 5, 0, 0, 7, 0, 0, 5, 0, 0, 7};
-static const int8_t N_ACID3[64] = {
-    0, 0, 0, 12, 0, 0, 10, 0, 0, 0, 3, 0, 0, 12, 0, 0,
-    0, 0, 0, 12, 0, 0, 10, 0, 0, 0, 3, 0, 5, 7, 0, 0,
-    0, 12, 0, 0, 3, 0, 15, 0, 0, 12, 0, 0, 10, 0, 7, 0,
-    0, 0, 0, 12, 0, 0, 10, 0, 0, 0, 3, 3, 15, 12, 10, 7};
-
 static const fx_line_t TEKNO[] = {
     {0, T_KICK,  "x...x...x...x...x...x...x...x..x", 0, -1, -1, -1, -1},
     {1, T_CLAP,  "....x.......x...", 0, -1, -1, -1, -1},
@@ -149,39 +141,6 @@ static const fx_line_t TEKNO[] = {
     {6, T_STAB,  "......x...............x.....x...", 0, -1, -1, -1, -1},
     {7, T_NOISE, "............................x...", 0, -1, -1, 100, 70},
 };
-static const fx_line_t TRIBE[] = {
-    {0, T_KICK,  "x...x...x...x...x...x...x...x.x.", 0, 34, 75, -1, -1},
-    {1, T_SNARE, "........x...............x....o.x", 0, -1, -1, -1, -1},
-    {2, T_HAT,   "o.o.o.o.o.o.o.o.", 0, -1, -1, -1, -1},
-    {3, T_HAT,   "..X...X...X...X.", 0, -1, 66, -1, -1},
-    {4, T_PERC,  "x..x..x.x..x..x.", N_TOM, 30, 55, 25, 55},
-    {5, T_PERC,  "..x...x?xx..x.?x", N_CONGA, 78, 35, 55, 40},
-    {6, T_STAB,  "......x.................x.......", 0, 30, 30, -1, 60},
-    {7, T_NOISE, "..............................x.", 0, 70, -1, 30, 40},
-};
-static const fx_line_t ACID[] = {
-    {0, T_KICK,  "x...x...x...x...", 0, -1, -1, -1, -1},
-    {1, T_CLAP,  "....x.......x...", 0, -1, -1, -1, -1},
-    {2, T_HAT,   "o.x.o.x.o.x.o.x.", 0, -1, 15, -1, -1},
-    {3, T_HAT,   "..X...X...X...X.", 0, -1, 60, -1, -1},
-    {5, T_ACID,  "xxSxxsxXxxSxxxsxxxSxxsxXxxSXsxxxxSxxXxsXxSxxsxXxxxSxxsxXxxSXXSxx", N_ACID3, 35, 108, 95, 55},
-    {7, T_NOISE, "............................................................x...", 0, -1, -1, 110, 80},
-};
-
-static const int8_t N_DJEMBE[16] = {0, 0, 0, 0, 0, 0, 5, 0, 0, 0, 0, 0, 7, 0, 0, 3};
-static const int8_t N_RIM[16] = {0, 0, 0, 0, 0, 5, 0, 0, 0, 0, 0, 0, 0, 7, 0, 12};
-static const int8_t N_VOX[64] = {[32] = 3};
-static const fx_line_t DARK[] = {
-    {0, T_KICK,   "x...x...x...x...", 0, 28, 85, 45, 20},
-    {1, T_RUMBLE, "..x...x...x...x.", 0, 34, 40, 60, 35},
-    {2, T_PERC,   "x..x..x...x.x..x", N_DJEMBE, 22, 55, 30, 60},
-    {3, T_HAT,    "o.o.o.o.o.o.o.o.", 0, 40, 18, 75, 55},
-    {4, T_METAL,  "........................x.......................................", 0, 40, 85, 75, 55},
-    {5, T_DRONE,  "x...............................................................", 0, 40, 55, 70, 125},
-    {6, T_VOX,    "................................x...............................", N_VOX, 30, 110, 60, 40},
-    {7, T_PERC,   "..x..x.x..x..?.x", N_RIM, 75, 25, 60, 35},
-};
-
 static void put_line(pattern_t *p, const fx_line_t *l, uint32_t bars)
 {
     uint32_t s, len = 0, n = bars * NSTEP;
@@ -217,32 +176,12 @@ static void put_pattern(pattern_t *p, const fx_line_t *lines, uint32_t n, uint32
 void store_factory(void)
 {
     uint32_t i;
-    for (i = 0; i < NPAT; i++) pattern_default(&g_pat[i]);
+    for (i = 0; i < NPAT; i++) pattern_default(&g_pat[i]);     /* P02..P16: empty, the kit ready */
     put_pattern(&g_pat[0], TEKNO, sizeof TEKNO / sizeof TEKNO[0], 2);
-    put_pattern(&g_pat[1], TRIBE, sizeof TRIBE / sizeof TRIBE[0], 2);
-    put_pattern(&g_pat[2], ACID, sizeof ACID / sizeof ACID[0], 4);
-    g_pat[2].part[6].level = 0;                 /* no stab in ACID */
-    /* the LFOs that make them move */
+    /* the LFOs that make it move */
     g_pat[0].part[5].lfo_depth = 44; g_pat[0].part[5].lfo_rate = 6;                          /* acid cutoff, 2 bars */
     g_pat[0].part[2].lfo_depth = 50; g_pat[0].part[2].lfo_rate = 3; g_pat[0].part[2].lfo_dest = 1;
     g_pat[0].part[2].lfo_shape = 1;                                                          /* hats open up each beat */
-    g_pat[1].part[5].lfo_depth = 30; g_pat[1].part[5].lfo_rate = 1; g_pat[1].part[5].lfo_dest = 4;
-    g_pat[1].part[5].lfo_shape = 4;                                                          /* congas wander in pitch */
-    g_pat[1].part[4].lfo_depth = 40; g_pat[1].part[4].lfo_rate = 7; g_pat[1].part[4].lfo_dest = 2;
-    g_pat[2].part[5].lfo_depth = 56; g_pat[2].part[5].lfo_rate = 7;                          /* acid cutoff, 4 bars */
-    g_pat[2].part[7].lfo_depth = 60; g_pat[2].part[7].lfo_rate = 8; g_pat[2].part[7].lfo_shape = 1;
-    /* P04: dark tribe, 4 bars */
-    put_pattern(&g_pat[3], DARK, sizeof DARK / sizeof DARK[0], 4);
-    g_pat[3].part[0].drive = 95;
-    g_pat[3].part[2].verb = 30;
-    g_pat[3].part[5].lfo_depth = 50; g_pat[3].part[5].lfo_rate = 8;                          /* the drone opens over 8 bars */
-    g_pat[3].part[6].lfo_depth = 70; g_pat[3].part[6].lfo_rate = 7;                          /* the choir moves its vowel */
-    g_pat[3].part[7].lfo_depth = 25; g_pat[3].part[7].lfo_rate = 1; g_pat[3].part[7].lfo_dest = 4;
-    g_pat[3].part[7].lfo_shape = 4;
-    for (i = 4; i < NPAT; i++) {                /* the empty ones: a kick on the beat to start from */
-        uint32_t s;
-        for (s = 0; s < NSTEP; s += 4) g_pat[i].step[0][s].fl = ST_ON;
-    }
 }
 
 /* ---- the set in flash: a stream over banks 1.. of 8176 bytes

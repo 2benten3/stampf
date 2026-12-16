@@ -27,9 +27,9 @@ static inline float fsin(float ph)              /* sin(2 pi ph), any ph */
     float t = ph - (float)(int32_t)ph, a, y;
     if (t < 0.0f) t += 1.0f;
     t -= 0.5f;
-    a = t < 0.0f ? -t : t;
+    a = __builtin_fabsf(t);                     /* (fabs: the same bits as t < 0 ? -t : t, without a branch) */
     y = 8.0f * t * (1.0f - 2.0f * a);
-    y = y * (0.775f + 0.225f * (y < 0.0f ? -y : y));
+    y = y * (0.775f + 0.225f * __builtin_fabsf(y));
     return -y;
 }
 static inline float sclip(float x)              /* a soft clip: ~x small, 1 at 3 */
@@ -48,6 +48,10 @@ static inline float saw(float t, float inc)    /* a saw at phase t, its edge smo
     return s;
 }
 static uint32_t rng = 0x1234567u;
+/* tiny numbers to zero: as a sound dies away its states shrink towards 1e-38 and below ("denormals"), where
+ * many chips do each sum many times slower; anything under 1e-20 (-400 dB) is silence anyway */
+static inline float dnz(float x) { return __builtin_fabsf(x) < 1e-20f ? 0.0f : x; }
+
 static inline float noise(void)
 {
     rng ^= rng << 13; rng ^= rng >> 17; rng ^= rng << 5;
@@ -100,6 +104,7 @@ static void svf_set(svf_t *f, float fc, float k)
     f->a3 = g * f->a2;
 }
 /* one frame: lp, bp, hp */
+static inline void svf_dnz(svf_t *f) { f->ic1 = dnz(f->ic1); f->ic2 = dnz(f->ic2); }   /* (see dnz) */
 #define SVF_RUN(f, v0, lp, bp, hp) do { \
         float v3_ = (v0) - (f)->ic2; \
         float v1_ = (f)->a1 * (f)->ic1 + (f)->a2 * v3_; \
@@ -111,7 +116,7 @@ static void svf_set(svf_t *f, float fc, float k)
 
 /* ------------------------------------------------------------------ voices */
 typedef struct {
-    uint8_t active, type, gate, nv;
+    uint8_t active, type, gate, nv, fade;      /* fade: the CPU guard takes it out over the next block */
     float vel, acc;
     float amp, amul;                            /* the main level and its decay */
     float env2, e2mul;                          /* pitch / filter / tone envelope */
@@ -187,6 +192,7 @@ void dsp_trigger(uint32_t part, uint32_t note, uint32_t vel, uint32_t legato)
     if (ty != v->type || !v->active) legato = 0;
     v->type = (uint8_t)ty;
     v->n = 0;
+    v->fade = 0;
     v->modp0 = modp[part];
     v->pm = 1.0f;
     switch (ty) {
@@ -460,7 +466,7 @@ void dsp_trigger(uint32_t part, uint32_t note, uint32_t vel, uint32_t legato)
 }
 
 /* ---- the engines, n <= 32 frames into tmp */
-static void r_kick(voice_t *v, uint32_t n)
+static void r_kick(voice_t *restrict v, uint32_t n)
 {
     uint32_t i;
     float f0 = v->freq * INV_SR * v->pm, s, c;
@@ -483,7 +489,7 @@ static void r_kick(voice_t *v, uint32_t n)
     if (v->amp < 0.00005f) v->active = 0;
 }
 
-static void r_snare(voice_t *v, const part_t *pt, uint32_t n)
+static void r_snare(voice_t *restrict v, const part_t *restrict pt, uint32_t n)
 {
     uint32_t i, part = (uint32_t)(v - V);
     float lp, bp, hp, snap = v->pdepth, body = 1.0f - snap * 0.45f, ns = 0.35f + snap * 1.0f;
@@ -505,7 +511,7 @@ static void r_snare(voice_t *v, const part_t *pt, uint32_t n)
     if (v->amp < 0.00005f && v->env2 < 0.00005f) v->active = 0;
 }
 
-static void r_clap(voice_t *v, const part_t *pt, uint32_t n)
+static void r_clap(voice_t *restrict v, const part_t *restrict pt, uint32_t n)
 {
     uint32_t i, sp = v->spread ? v->spread : 1u, part = (uint32_t)(v - V);
     float lp, bp, hp;
@@ -523,17 +529,19 @@ static void r_clap(voice_t *v, const part_t *pt, uint32_t n)
     if (v->n > 3u * sp && v->amp < 0.00005f) v->active = 0;
 }
 
-static void r_hat(voice_t *v, const part_t *pt, uint32_t n)
+static void r_hat(voice_t *restrict v, const part_t *restrict pt, uint32_t n)
 {
     uint32_t i, k, part = (uint32_t)(v - V);
     float lp, bp, hp, m = v->pdepth, x, pm = v->pm;
+    float ph[6], ic[6];
     if (pt->lfo_depth) svf_set(&v->f1, 2500.0f * fexp2(pk(part, pt, 3) * 2.3f), 1.1f);   /* TONE, moved by the LFO */
+    for (k = 0; k < 6; k++) { ph[k] = v->ph[k]; ic[k] = v->inc[k] * pm; }
     for (i = 0; i < n; i++) {
         float metal = 0.0f;
         for (k = 0; k < 6; k++) {
-            v->ph[k] += v->inc[k] * pm;
-            if (v->ph[k] >= 1.0f) v->ph[k] -= 1.0f;
-            metal += v->ph[k] < 0.5f ? 1.0f : -1.0f;
+            ph[k] += ic[k];
+            if (ph[k] >= 1.0f) ph[k] -= 1.0f;
+            metal += ph[k] < 0.5f ? 1.0f : -1.0f;
         }
         x = metal * (1.0f / 6.0f) * m + noise() * (1.0f - m * 0.7f);
         SVF_RUN(&v->f2, x, lp, bp, hp);
@@ -543,10 +551,11 @@ static void r_hat(voice_t *v, const part_t *pt, uint32_t n)
         tmp[i] = hp * v->amp * v->amp * 1.4f * v->vel;
         v->amp *= v->amul;
     }
+    for (k = 0; k < 6; k++) v->ph[k] = ph[k];
     if (v->amp < 0.004f) v->active = 0;
 }
 
-static void r_perc(voice_t *v, uint32_t n)
+static void r_perc(voice_t *restrict v, uint32_t n)
 {
     uint32_t i;
     float f0 = v->freq * INV_SR * v->pm;
@@ -562,7 +571,7 @@ static void r_perc(voice_t *v, uint32_t n)
     if (v->amp < 0.00005f) v->active = 0;
 }
 
-static void r_acid(voice_t *v, const part_t *pt, uint32_t n, uint32_t sq)
+static void r_acid(voice_t *restrict v, const part_t *restrict pt, uint32_t n, uint32_t sq)
 {
     uint32_t i;
     uint32_t part = (uint32_t)(v - V);
@@ -598,18 +607,21 @@ static void r_acid(voice_t *v, const part_t *pt, uint32_t n, uint32_t sq)
     if (!v->gate && v->amp < 0.0001f) v->active = 0;
 }
 
-static void r_stab(voice_t *v, const part_t *pt, uint32_t n)
+static void r_stab(voice_t *restrict v, const part_t *restrict pt, uint32_t n)
 {
     uint32_t i, k;
     uint32_t part = (uint32_t)(v - V);
     float fm = pk(part, pt, 2) * 2.2f, lp, bp, hp, norm = v->nv ? 1.1f / (float)v->nv : 1.0f;
+    float ph[8], ic[8];                         /* the phases and their steps (LFO pitch in), once a block */
+    uint32_t nv = v->nv;
     svf_set(&v->f1, 180.0f * fexp2(pk(part, pt, 3) * 6.2f + v->env3 * pk(part, pt, 2) * 1.5f), 1.1f);
+    for (k = 0; k < 2u * nv; k++) { ph[k] = v->ph[k]; ic[k] = v->inc[k] * v->pm; }
     for (i = 0; i < n; i++) {
         float s = 0.0f, idx = v->env3 * fm;
-        for (k = 0; k < v->nv; k++) {
-            float *pc = &v->ph[2 * k], *pm = &v->ph[2 * k + 1];
-            *pc += v->inc[2 * k] * v->pm;     if (*pc >= 1.0f) *pc -= 1.0f;
-            *pm += v->inc[2 * k + 1] * v->pm; if (*pm >= 1.0f) *pm -= 1.0f;
+        for (k = 0; k < nv; k++) {
+            float *pc = &ph[2 * k], *pm = &ph[2 * k + 1];
+            *pc += ic[2 * k];     if (*pc >= 1.0f) *pc -= 1.0f;
+            *pm += ic[2 * k + 1]; if (*pm >= 1.0f) *pm -= 1.0f;
             s += fsin(*pc + idx * fsin(*pm));
         }
         SVF_RUN(&v->f1, s * norm, lp, bp, hp);
@@ -623,10 +635,11 @@ static void r_stab(voice_t *v, const part_t *pt, uint32_t n)
         v->env3 *= v->e3mul;
         tmp[i] = lp * v->amp * v->vel;
     }
+    for (k = 0; k < 2u * nv; k++) v->ph[k] = ph[k];
     if (v->aux < 0.5f && v->amp < 0.00005f) v->active = 0;
 }
 
-static void r_noise(voice_t *v, const part_t *pt, uint32_t n)
+static void r_noise(voice_t *restrict v, const part_t *restrict pt, uint32_t n)
 {
     uint32_t i;
     uint32_t part = (uint32_t)(v - V);
@@ -642,7 +655,7 @@ static void r_noise(voice_t *v, const part_t *pt, uint32_t n)
     if (v->amp < 0.00005f) v->active = 0;
 }
 
-static inline void swell(voice_t *v)          /* the attack, then the decay */
+static inline void swell(voice_t *restrict v)          /* the attack, then the decay */
 {
     if (v->aux > 0.5f) {
         v->amp += v->att;
@@ -650,7 +663,7 @@ static inline void swell(voice_t *v)          /* the attack, then the decay */
     } else v->amp *= v->amul;
 }
 
-static void r_drone(voice_t *v, const part_t *pt, uint32_t n)
+static void r_drone(voice_t *restrict v, const part_t *restrict pt, uint32_t n)
 {
     uint32_t i, k, part = (uint32_t)(v - V);
     float tone = pk(part, pt, 0), motion = pk(part, pt, 2), lp, bp, hp, m;
@@ -677,7 +690,7 @@ static void r_drone(voice_t *v, const part_t *pt, uint32_t n)
     if (v->aux < 0.5f && v->amp < 0.00005f) v->active = 0;
 }
 
-static void r_rumble(voice_t *v, uint32_t n)
+static void r_rumble(voice_t *restrict v, uint32_t n)
 {
     uint32_t i;
     float lp, bp, hp, y, grit = v->pdepth, wob;
@@ -700,14 +713,15 @@ static void r_rumble(voice_t *v, uint32_t n)
     if (v->aux < 0.5f && v->amp < 0.00005f) v->active = 0;
 }
 
-static void r_metal(voice_t *v, uint32_t n)
+static void r_metal(voice_t *restrict v, uint32_t n)
 {
     uint32_t i;
+    float i0 = v->inc[0] * v->pm, i1 = v->inc[1] * v->pm, i2 = v->inc[2] * v->pm;
     for (i = 0; i < n; i++) {
         float s;
-        v->ph[0] += v->inc[0] * v->pm; if (v->ph[0] >= 1.0f) v->ph[0] -= 1.0f;
-        v->ph[1] += v->inc[1] * v->pm; if (v->ph[1] >= 1.0f) v->ph[1] -= 1.0f;
-        v->ph[2] += v->inc[2] * v->pm; if (v->ph[2] >= 1.0f) v->ph[2] -= 1.0f;
+        v->ph[0] += i0; if (v->ph[0] >= 1.0f) v->ph[0] -= 1.0f;
+        v->ph[1] += i1; if (v->ph[1] >= 1.0f) v->ph[1] -= 1.0f;
+        v->ph[2] += i2; if (v->ph[2] >= 1.0f) v->ph[2] -= 1.0f;
         s = fsin(v->ph[0] + v->env3 * 0.2f * fsin(v->ph[1])) + 0.4f * fsin(v->ph[2]) * v->env2;
         v->env3 *= v->e3mul;
         v->env2 *= v->e2mul;
@@ -717,7 +731,7 @@ static void r_metal(voice_t *v, uint32_t n)
     if (v->amp < 0.00005f) v->active = 0;
 }
 
-static void r_vox(voice_t *v, const part_t *pt, uint32_t n)
+static void r_vox(voice_t *restrict v, const part_t *restrict pt, uint32_t n)
 {
     uint32_t i, part = (uint32_t)(v - V), j;
     float vow = pk(part, pt, 0) * 3.999f, t, sh = fexp2((pk(part, pt, 3) - 0.5f) * 0.8f), f[3], vib, i0, i1;
@@ -749,13 +763,13 @@ static void r_vox(voice_t *v, const part_t *pt, uint32_t n)
 }
 
 /* ---------------- the engines of v2 */
-static inline void gate_amp(voice_t *v, float att)   /* the gated synths: up while held, the decay after */
+static inline void gate_amp(voice_t *restrict v, float att)   /* the gated synths: up while held, the decay after */
 {
     if (v->gate) v->amp = 1.0f - (1.0f - v->amp) * att;
     else v->amp *= v->amul;
 }
 
-static void r_k909(voice_t *v, uint32_t n)
+static void r_k909(voice_t *restrict v, uint32_t n)
 {
     uint32_t i;
     float f0 = v->freq * INV_SR * v->pm, mk = 1.0f / sclip(1.6f);
@@ -777,7 +791,7 @@ static void r_k909(voice_t *v, uint32_t n)
     if (v->amp < 0.00005f) v->active = 0;
 }
 
-static void r_kgab(voice_t *v, uint32_t n)
+static void r_kgab(voice_t *restrict v, uint32_t n)
 {
     uint32_t i;
     float f0 = v->freq * INV_SR * v->pm, g = 3.0f + v->aux * 30.0f;
@@ -796,7 +810,7 @@ static void r_kgab(voice_t *v, uint32_t n)
     if (v->amp < 0.00005f) v->active = 0;
 }
 
-static void r_k808(voice_t *v, uint32_t n)
+static void r_k808(voice_t *restrict v, uint32_t n)
 {
     uint32_t i;
     float f0 = v->freq * INV_SR * v->pm, g = 1.0f + v->aux * 4.0f, mk = 1.0f / sclip(g);
@@ -810,7 +824,7 @@ static void r_k808(voice_t *v, uint32_t n)
     if (v->amp < 0.00005f) v->active = 0;
 }
 
-static void r_rim(voice_t *v, uint32_t n)
+static void r_rim(voice_t *restrict v, uint32_t n)
 {
     uint32_t i;
     float lp, bp, hp, b2, body = v->pdepth, snap = v->aux;
@@ -830,7 +844,7 @@ static void r_rim(voice_t *v, uint32_t n)
     if (v->amp < 0.00005f) v->active = 0;
 }
 
-static void r_cowbell(voice_t *v, uint32_t n)
+static void r_cowbell(voice_t *restrict v, uint32_t n)
 {
     uint32_t i;
     float lp, bp, hp, sh = v->aux;
@@ -848,7 +862,7 @@ static void r_cowbell(voice_t *v, uint32_t n)
     if (v->amp < 0.00005f) v->active = 0;
 }
 
-static void r_tom(voice_t *v, uint32_t n)
+static void r_tom(voice_t *restrict v, uint32_t n)
 {
     uint32_t i;
     float f0 = v->freq * INV_SR * v->pm, lp, bp, hp;
@@ -866,7 +880,7 @@ static void r_tom(voice_t *v, uint32_t n)
     if (v->amp < 0.00005f) v->active = 0;
 }
 
-static void r_shaker(voice_t *v, uint32_t n)
+static void r_shaker(voice_t *restrict v, uint32_t n)
 {
     uint32_t i;
     float lp, bp, hp, grain = v->pdepth;
@@ -881,34 +895,36 @@ static void r_shaker(voice_t *v, uint32_t n)
     if (v->aux < 0.5f && v->amp < 0.00005f) v->active = 0;
 }
 
-static void r_cymbal(voice_t *v, uint32_t n)
+static void r_cymbal(voice_t *restrict v, uint32_t n)
 {
     uint32_t i, k;
-    float lp, bp, hp, bell = v->env3, pm = v->pm;
+    float lp, bp, hp, bell = v->env3, pm = v->pm, ph[8], ic[8];
+    for (k = 0; k < 8; k++) { ph[k] = v->ph[k]; ic[k] = v->inc[k] * pm; }
     for (i = 0; i < n; i++) {
         float metal = 0.0f, x, b;
         for (k = 0; k < 6; k++) {
-            v->ph[k] += v->inc[k] * pm;
-            if (v->ph[k] >= 1.0f) v->ph[k] -= 1.0f;
-            metal += v->ph[k] < 0.5f ? 1.0f : -1.0f;
+            ph[k] += ic[k];
+            if (ph[k] >= 1.0f) ph[k] -= 1.0f;
+            metal += ph[k] < 0.5f ? 1.0f : -1.0f;
         }
         x = metal * (1.0f / 6.0f) + noise() * 0.4f;
         SVF_RUN(&v->f2, x, lp, bp, hp);
         x = bp + hp * 0.6f;
         SVF_RUN(&v->f1, x, lp, bp, hp);
         (void)lp; (void)bp;
-        v->ph[6] += v->inc[6] * pm; if (v->ph[6] >= 1.0f) v->ph[6] -= 1.0f;
-        v->ph[7] += v->inc[7] * pm; if (v->ph[7] >= 1.0f) v->ph[7] -= 1.0f;
-        b = (fsin(v->ph[6]) + 0.6f * fsin(v->ph[7])) * bell * 0.35f;
+        ph[6] += ic[6]; if (ph[6] >= 1.0f) ph[6] -= 1.0f;
+        ph[7] += ic[7]; if (ph[7] >= 1.0f) ph[7] -= 1.0f;
+        b = (fsin(ph[6]) + 0.6f * fsin(ph[7])) * bell * 0.35f;
         tmp[i] = (hp * v->amp * 1.1f + b) * v->vel;
         v->amp *= v->amul;
         bell *= v->e3mul;
     }
+    for (k = 0; k < 8; k++) v->ph[k] = ph[k];
     v->env3 = bell;
     if (v->amp < 0.0003f) v->active = 0;
 }
 
-static void r_sub(voice_t *v, const part_t *pt, uint32_t n)
+static void r_sub(voice_t *restrict v, const part_t *restrict pt, uint32_t n)
 {
     uint32_t i, part = (uint32_t)(v - V);
     float sh = pk(part, pt, 0), gl = pk(part, pt, 2), sub = pk(part, pt, 3), inc, att = dmul(0.003f);
@@ -926,7 +942,7 @@ static void r_sub(voice_t *v, const part_t *pt, uint32_t n)
     if (!v->gate && v->amp < 0.0001f) v->active = 0;
 }
 
-static void r_reese(voice_t *v, const part_t *pt, uint32_t n)
+static void r_reese(voice_t *restrict v, const part_t *restrict pt, uint32_t n)
 {
     uint32_t i, part = (uint32_t)(v - V);
     float cut = pk(part, pt, 0), det = pk(part, pt, 1), res = pk(part, pt, 2), f, i0, i1, i2, lp, bp, hp, att = dmul(0.004f);
@@ -950,7 +966,7 @@ static void r_reese(voice_t *v, const part_t *pt, uint32_t n)
     if (!v->gate && v->amp < 0.0001f) v->active = 0;
 }
 
-static void r_fmbass(voice_t *v, const part_t *pt, uint32_t n)
+static void r_fmbass(voice_t *restrict v, const part_t *restrict pt, uint32_t n)
 {
     static const float FR[6] = {0.5f, 1.0f, 1.5f, 2.0f, 3.0f, 4.0f};
     uint32_t i, part = (uint32_t)(v - V);
@@ -969,7 +985,7 @@ static void r_fmbass(voice_t *v, const part_t *pt, uint32_t n)
     if (!v->gate && v->amp < 0.0001f) v->active = 0;
 }
 
-static void r_hoover(voice_t *v, const part_t *pt, uint32_t n)
+static void r_hoover(voice_t *restrict v, const part_t *restrict pt, uint32_t n)
 {
     uint32_t i, k, part = (uint32_t)(v - V);
     float tone = pk(part, pt, 0), det = pk(part, pt, 1), f, inc[4], lp, bp, hp, att = dmul(0.004f);
@@ -994,7 +1010,7 @@ static void r_hoover(voice_t *v, const part_t *pt, uint32_t n)
     if (!v->gate && v->amp < 0.0001f) v->active = 0;
 }
 
-static void r_mallet(voice_t *v, uint32_t n)
+static void r_mallet(voice_t *restrict v, uint32_t n)
 {
     uint32_t i;
     for (i = 0; i < n; i++) {
@@ -1010,7 +1026,7 @@ static void r_mallet(voice_t *v, uint32_t n)
     if (v->amp < 0.00005f) v->active = 0;
 }
 
-static void r_zap(voice_t *v, uint32_t n)
+static void r_zap(voice_t *restrict v, uint32_t n)
 {
     uint32_t i;
     float w = v->pdepth, g = 1.0f + w * 8.0f;
@@ -1025,7 +1041,7 @@ static void r_zap(voice_t *v, uint32_t n)
     if (v->amp < 0.00005f) v->active = 0;
 }
 
-static void r_bleep(voice_t *v, const part_t *pt, uint32_t n)
+static void r_bleep(voice_t *restrict v, const part_t *restrict pt, uint32_t n)
 {
     uint32_t i, part = (uint32_t)(v - V);
     float w = pk(part, pt, 0), g = 1.0f + w * 10.0f, mk = 1.0f / sclip(g);
@@ -1043,7 +1059,7 @@ static void r_bleep(voice_t *v, const part_t *pt, uint32_t n)
     if (v->amp < 0.00005f) v->active = 0;
 }
 
-static void r_tabla(voice_t *v, uint32_t n)
+static void r_tabla(voice_t *restrict v, uint32_t n)
 {
     uint32_t i;
     float inc = v->freq * fexp2(-v->pdepth * 0.6f * v->env2) * INV_SR * v->pm, slap = v->aux;
@@ -1062,7 +1078,7 @@ static void r_tabla(voice_t *v, uint32_t n)
     if (v->amp < 0.00005f) v->active = 0;
 }
 
-static void r_impact(voice_t *v, uint32_t n)
+static void r_impact(voice_t *restrict v, uint32_t n)
 {
     uint32_t i;
     float lp, bp, hp, g = 1.0f + v->pdepth * 12.0f, mk = 1.0f / sclip(g), inc = v->freq * INV_SR * v->pm;
@@ -1081,7 +1097,7 @@ static void r_impact(voice_t *v, uint32_t n)
     if (v->amp < 0.00005f && v->env3 < 0.00005f) v->active = 0;
 }
 
-static void r_wind(voice_t *v, const part_t *pt, uint32_t n)
+static void r_wind(voice_t *restrict v, const part_t *restrict pt, uint32_t n)
 {
     uint32_t i, part = (uint32_t)(v - V);
     float tone = pk(part, pt, 0), mo = pk(part, pt, 2), res = pk(part, pt, 3), fa, fb, k = 1.0f - res * 0.9f, lp, bp, hp, b1;
@@ -1103,7 +1119,7 @@ static void r_wind(voice_t *v, const part_t *pt, uint32_t n)
     if (v->aux < 0.5f && v->amp < 0.00005f) v->active = 0;
 }
 
-static void r_bits(voice_t *v, uint32_t n)
+static void r_bits(voice_t *restrict v, uint32_t n)
 {
     uint32_t i;
     float per = (float)SR / (v->freq * v->pm), lv = fexp2(1.0f + (1.0f - v->pdepth) * 6.0f), chaos = v->aux;
@@ -1159,12 +1175,12 @@ static float dl_dl, dl_dr, dl_len_s = 8000.0f;
 static svf_t djl, djr;
 static uint8_t dj_last = 255;
 static float send_buf[32], verb_buf[32];
-volatile uint8_t dsp_perf;
+volatile uint8_t dsp_perf, dsp_shed;
 static uint8_t perf_last;
 static svf_t pflt[NPART], perfl, perfr;         /* each part's filter; the PERFORM filter */
 static float eq_a[NPART], eq_b[NPART];          /* each part's EQ: two one-poles split low, mid, high */
 static float perf_oct, crush_l, crush_r, lim_env;
-static uint32_t crush_c;
+static uint32_t crush_c, dnz_tick;
 
 static inline float eq_gain(uint32_t v)         /* 64: 1; 0: -18 dB; 127: +12 dB */
 {
@@ -1180,7 +1196,7 @@ static inline int16_t to16(float x)
     return (int16_t)x;
 }
 
-void dsp_render(float *l, float *r, uint32_t n)
+void dsp_render(float *restrict l, float *restrict r, uint32_t n)
 {
     const pattern_t *pat = seq_pat_for_dsp();
     uint32_t p, i;
@@ -1190,6 +1206,24 @@ void dsp_render(float *l, float *r, uint32_t n)
     if (pf == PF_DUB + 1u) { xsend = 0.25f + pa * 0.6f; fb = 0.8f + pa * 0.15f; }   /* the echo throw */
     if (pf == PF_WASH + 1u) xverb = 0.3f + pa * 0.7f;
     for (i = 0; i < n; i++) send_buf[i] = verb_buf[i] = 0.0f;
+    dnz_tick++;
+    if (dsp_shed) {                             /* the CPU guard: the quietest voices go, the rest plays on */
+        uint32_t k = dsp_shed;
+        dsp_shed = 0;
+        while (k--) {
+            voice_t *best = 0;
+            float bl = 1e30f;
+            for (p = 0; p < NPART; p++) {
+                voice_t *v = &V[p];
+                float lv;
+                if (!v->active || v->fade) continue;
+                lv = k01(pat->part[p].level);
+                lv = v->amp * v->vel * lv * lv;
+                if (lv < bl) { bl = lv; best = v; }
+            }
+            if (best) best->fade = 1;
+        }
+    }
     for (p = 0; p < NPART; p++) {
         voice_t *v = &V[p];
         const part_t *pt = &pat->part[p];
@@ -1231,6 +1265,17 @@ void dsp_render(float *l, float *r, uint32_t n)
         case T_VOX:   r_vox(v, pt, n); break;
         default:      r_noise(v, pt, n); break;
         }
+        if ((dnz_tick & 3u) == 0u) {            /* (see dnz: every 4th block is often enough) */
+            v->env2 = dnz(v->env2); v->env3 = dnz(v->env3);
+            v->z1 = dnz(v->z1); v->z2 = dnz(v->z2); v->lp1 = dnz(v->lp1);
+            svf_dnz(&v->f1); svf_dnz(&v->f2); svf_dnz(&v->f3);
+        }
+        if (v->fade) {                          /* shed: down to nothing over this block, then off */
+            float g = 1.0f, st = 1.0f / (float)n;
+            for (i = 0; i < n; i++) { g -= st; tmp[i] *= g; }
+            v->active = 0;
+            v->fade = 0;
+        }
         lv = k01(pt->level); lv *= lv * modl[p];
         dr = k01(pt->drive);
         sd = k01(pt->send); sd *= sd;
@@ -1251,26 +1296,49 @@ void dsp_render(float *l, float *r, uint32_t n)
         if (pn > 1.0f) pn = 1.0f;
         if (pn < -1.0f) pn = -1.0f;
         if (pn > 0.0f) gl = 1.0f - pn; else gr = 1.0f + pn;
-        for (i = 0; i < n; i++) {
-            float x = tmp[i];
-            if (dr > 0.01f) x = sclip(x * (1.0f + dr * 9.0f)) * mk;
-            if (ft) {
-                SVF_RUN(&pflt[p], x, lp, bp, hp);
-                x = ft == 1u ? lp : ft == 2u ? hp : bp * pflt[p].k * 1.4f;
+        /* the part's chain, a stage at a time over the block: each loop short and without a choice inside
+         * (the same sums in the same order as one loop with them all) */
+        if (dr > 0.01f) {
+            float g = 1.0f + dr * 9.0f;
+            for (i = 0; i < n; i++) tmp[i] = sclip(tmp[i] * g) * mk;
+        }
+        if (ft) {
+            svf_t f = pflt[p];
+            if (ft == 1u) {
+                for (i = 0; i < n; i++) { SVF_RUN(&f, tmp[i], lp, bp, hp); tmp[i] = lp; }
+            } else if (ft == 2u) {
+                for (i = 0; i < n; i++) { SVF_RUN(&f, tmp[i], lp, bp, hp); tmp[i] = hp; }
+            } else {
+                for (i = 0; i < n; i++) { SVF_RUN(&f, tmp[i], lp, bp, hp); tmp[i] = bp * f.k * 1.4f; }
             }
-            if (eq) {
-                float lo, hi;
-                eq_a[p] += (x - eq_a[p]) * alo;
-                eq_b[p] += (x - eq_b[p]) * ahi;
-                lo = eq_a[p];
-                hi = x - eq_b[p];
-                x += el * lo + em * (x - lo - hi) + eh * hi;
+            svf_dnz(&f);
+            pflt[p] = f;
+        }
+        if (eq) {
+            float ea = eq_a[p], eb = eq_b[p];
+            for (i = 0; i < n; i++) {
+                float x = tmp[i], lo, hi;
+                ea += (x - ea) * alo;
+                eb += (x - eb) * ahi;
+                lo = ea;
+                hi = x - eb;
+                tmp[i] = x + (el * lo + em * (x - lo - hi) + eh * hi);
             }
-            x *= lv;
-            l[i] += x * gl;
-            r[i] += x * gr;
-            send_buf[i] += x * sd;
-            verb_buf[i] += x * vs;
+            eq_a[p] = dnz(ea); eq_b[p] = dnz(eb);
+        }
+        /* into the mix, and the sends only where the part sends (adding x * 0 changes nothing) */
+        if (sd != 0.0f && vs != 0.0f) {
+            for (i = 0; i < n; i++) {
+                float x = tmp[i] * lv;
+                l[i] += x * gl; r[i] += x * gr;
+                send_buf[i] += x * sd; verb_buf[i] += x * vs;
+            }
+        } else if (sd != 0.0f) {
+            for (i = 0; i < n; i++) { float x = tmp[i] * lv; l[i] += x * gl; r[i] += x * gr; send_buf[i] += x * sd; }
+        } else if (vs != 0.0f) {
+            for (i = 0; i < n; i++) { float x = tmp[i] * lv; l[i] += x * gl; r[i] += x * gr; verb_buf[i] += x * vs; }
+        } else {
+            for (i = 0; i < n; i++) { float x = tmp[i] * lv; l[i] += x * gl; r[i] += x * gr; }
         }
     }
     /* the ping-pong delay: the send goes left, each repeat to the other side, darker each time */
@@ -1302,7 +1370,7 @@ void dsp_render(float *l, float *r, uint32_t n)
         if (xverb > 0.0f && rmix < 0.7f) rmix = 0.7f;
         for (i = 0; i < n; i++) {
             rv_in += verb_buf[i];
-            if (rv_odd ^= 1u) { reverb_frame(rv_in * 0.09f, rfb); rv_in = 0.0f; }
+            if (rv_odd ^= 1u) { reverb_frame(rv_in * 0.09f + 1e-18f, rfb); rv_in = 0.0f; }   /* (+ see dnz) */
             rv_ol += (rv_l - rv_ol) * 0.5f;
             rv_or += (rv_r - rv_or) * 0.5f;
             l[i] += rv_ol * rmix;
@@ -1333,6 +1401,8 @@ void dsp_render(float *l, float *r, uint32_t n)
         }
     }
     (void)bp;
+    svf_dnz(&djl); svf_dnz(&djr);
+    dl_dl = dnz(dl_dl); dl_dr = dnz(dl_dr);
     /* PERFORM: what the key does while it is held, on everything; let go, all is as before */
     if (pf != perf_last) {                      /* a new press: the sweeps start from the open end */
         perf_last = (uint8_t)pf;
@@ -1378,5 +1448,7 @@ void dsp_render(float *l, float *r, uint32_t n)
             l[i] = a * gain * vol;
             r[i] = b * gain * vol;
         }
+        lim_env = dnz(lim_env);
+        svf_dnz(&perfl); svf_dnz(&perfr);
     }
 }

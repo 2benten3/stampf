@@ -752,7 +752,7 @@ static void draw_knobs(void)
             knob_box(0, "MIDI OUT", MO[G.midi_out & 3u], -1);
             knob_box(1, "NOTE IN", G.note_in ? "ON" : "OFF", -1);
             str_num(v, G.volume); knob_box(2, "VOLUME", v, G.volume);
-            str_num(v, (int32_t)(seq_load / 10u)); str_cat(v, "%"); knob_box(3, "CPU", v, -1);
+            str_num(v, (int32_t)(seq_load_peak / 10u)); str_cat(v, "%"); knob_box(3, "CPU", v, -1);
         }
     }
 }

@@ -10,7 +10,7 @@ volatile uint16_t seq_pos;
 volatile uint16_t seq_mute, seq_solo;
 volatile uint8_t seq_roll, seq_roll_part, seq_rec;
 volatile uint8_t seq_flash[NPART];
-volatile uint32_t seq_load;
+volatile uint32_t seq_load, seq_load_peak;
 volatile uint8_t seq_phase;                     /* 0..255 through the step playing (for recording) */
 volatile uint16_t seq_ext_bpm;                  /* the tempo MIDI clock brings, x10 (0: none) */
 volatile int8_t seq_lfo[NPART];
@@ -437,7 +437,14 @@ void seq_render(int32_t *out, uint32_t n)
     frames += n;
     {
         uint32_t dt = H->ticks() - t0, budget = n * 544u;
-        if (budget) seq_load = dt * 1000u / budget;
+        if (budget) {
+            seq_load = dt * 1000u / budget;
+            /* the CPU guard: fm1-dock stops a module that is too slow for 64 blocks in a row; past 85 % the
+             * quietest voice fades out at the next block (two past 100 %), so it never comes to that */
+            if (seq_load > 850u) dsp_shed = seq_load > 1000u ? 2u : 1u;
+            if (seq_load > seq_load_peak) seq_load_peak = seq_load;
+            else seq_load_peak -= (seq_load_peak - seq_load + 255u) >> 8;
+        }
     }
 }
 
