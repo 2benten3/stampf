@@ -141,6 +141,8 @@ int main(int argc, char **argv)
     sim_event(HB_EV_KEY_DOWN | 25, 0); sim_draw(1); shot(dir, "perform"); sim_event(HB_EV_KEY_UP | 25, 0);
     btn(HB_BTN_FX); sim_draw(1); shot(dir, "fx");
     btn(HB_BTN_GLO); sim_draw(1); shot(dir, "global");
+    btn(HB_BTN_EDIT); sim_event(HB_EV_ENC | HB_ENC_KNOB3, 3); sim_draw(1); shot(dir, "global_b");
+    sim_event(HB_EV_ENC | HB_ENC_KNOB3, -3);
     btn(HB_BTN_GLO);
     btn(HB_BTN_SEL); sim_draw(1); shot(dir, "mute");
     btn(HB_BTN_SEL);

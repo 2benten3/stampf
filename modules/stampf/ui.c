@@ -50,7 +50,7 @@ static int8_t key_white[27], key_black[27];
 /* ------------------------------------------------------------------ names and numbers */
 static const char *const TYPE_NAME[NTYPE] = {"KICK", "SNARE", "CLAP", "HAT", "PERC", "ACID", "STAB", "NOISE",
                                              "DRONE", "RUMBLE", "METAL", "VOX",
-                                             "KICK909", "GABBER", "KICK808", "RIM", "COWBELL", "TOM", "SHAKER", "CYMBAL",
+                                             "KICK909", "909 DIST", "KICK808", "RIM", "COWBELL", "TOM", "SHAKER", "CYMBAL",
                                              "SUB", "REESE", "FM BASS", "ACID SQ", "HOOVER", "MALLET", "ZAP", "BLEEP",
                                              "TABLA", "IMPACT", "WIND", "BITS"};
 static const char *const PNAME[NTYPE][4] = {
@@ -104,6 +104,24 @@ void str_num(char *b, int32_t v)
 }
 
 const char *type_name(uint32_t t) { return t < NTYPE ? TYPE_NAME[t] : "?"; }
+
+/* the order ALGORITHM steps through: kicks, snares, hats, percussion, basses, synths, then noise and atmosphere
+ * (the engines' numbers, as saved in the patterns, stay as they are) */
+static const uint8_t ENGINE_ORDER[NTYPE] = {
+    T_KICK, T_K808, T_K909, T_KGAB,
+    T_SNARE, T_CLAP, T_RIM,
+    T_HAT, T_SHAKER, T_CYMBAL,
+    T_TOM, T_TABLA, T_PERC, T_COWBELL,
+    T_SUB, T_ACID, T_ACIDSQ, T_REESE, T_FMBASS,
+    T_STAB, T_HOOVER, T_MALLET, T_BLEEP, T_ZAP,
+    T_NOISE, T_WIND, T_DRONE, T_RUMBLE, T_VOX, T_METAL, T_IMPACT, T_BITS};
+
+static int32_t engine_pos(uint32_t t)
+{
+    int32_t i;
+    for (i = 0; i < NTYPE; i++) if (ENGINE_ORDER[i] == t) return i;
+    return 0;
+}
 
 const char *param_name(uint32_t type, uint32_t k)
 {
@@ -307,7 +325,7 @@ static void knob(uint32_t k, int32_t arg)
         } else {
             if (k == 0) G.midi_out = (uint8_t)clampi((int32_t)G.midi_out + notch(0, arg, 2), 0, 3);
             else if (k == 1) { int32_t n = notch(1, arg, 2); if (n) G.note_in = n > 0 ? 1u : 0u; }
-            else if (k == 2) G.volume = (uint8_t)clampi((int32_t)G.volume + d, 0, 127);
+            else if (k == 2) { int32_t n = notch(2, arg, 2); if (n) G.spk = n > 0 ? 1u : 0u; }
         }
         glob_dirty = now_ms ? now_ms : 1u;
     }
@@ -518,7 +536,7 @@ void ui_event(uint32_t ev, int32_t arg)
             int32_t n = notch(5, arg, 2);
             if (n) {
                 part_t *pa = &pat()->part[ui_part];
-                set_type(ui_part, (uint32_t)clampi((int32_t)pa->type + n, 0, NTYPE - 1));
+                set_type(ui_part, ENGINE_ORDER[clampi(engine_pos(pa->type) + n, 0, NTYPE - 1)]);
                 ui_popup(type_name(pa->type), 900);
                 set_dirty = 1;
             }
@@ -751,7 +769,7 @@ static void draw_knobs(void)
             static const char *const MO[4] = {"OFF", "NOTES", "CLOCK", "BOTH"};
             knob_box(0, "MIDI OUT", MO[G.midi_out & 3u], -1);
             knob_box(1, "NOTE IN", G.note_in ? "ON" : "OFF", -1);
-            str_num(v, G.volume); knob_box(2, "VOLUME", v, G.volume);
+            knob_box(2, "SPEAKER", G.spk ? "ON" : "OFF", -1);
             str_num(v, (int32_t)(seq_load_peak / 10u)); str_cat(v, "%"); knob_box(3, "CPU", v, -1);
         }
     }
@@ -953,8 +971,8 @@ static void draw_boot(uint32_t t)
         gfx_rect(x0, land + 50, w > 210 ? 210 : w, 4, C_ACC);
     }
     if (t > 1150u) {
-        int32_t w = gfx_text_w("V2.0", 1);
-        gfx_text(120 - w / 2, land + 66, "V2.0", C_DIM, 1);
+        int32_t w = gfx_text_w("V2.2", 1);
+        gfx_text(120 - w / 2, land + 66, "V2.2", C_DIM, 1);
     }
 }
 

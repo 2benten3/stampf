@@ -3,6 +3,7 @@
 #include <string.h>
 #include <stdint.h>
 #include "stampf.h"
+const char *type_name(uint32_t t);
 
 int sim_init(void);
 int32_t *sim_audio(void);
@@ -121,8 +122,16 @@ int main(void)
 
     /* type change keeps the notes sensible */
     sim_event(HB_EV_KEY_DOWN | 1, 0);            /* part 1 */
-    sim_event(HB_EV_ENC | HB_ENC_ALGORITHM, 10); /* KICK -> ACID */
-    CHECK(g_pat[0].part[0].type == T_ACID, "type %u", g_pat[0].part[0].type);
+    sim_event(HB_EV_ENC | HB_ENC_ALGORITHM, 2);  /* KICK -> KICK808: the kicks are together */
+    CHECK(g_pat[0].part[0].type == T_K808, "next to KICK: %s", type_name(g_pat[0].part[0].type));
+    sim_event(HB_EV_ENC | HB_ENC_ALGORITHM, 4);  /* -> KICK909 -> 909 DIST */
+    CHECK(g_pat[0].part[0].type == T_KGAB && strcmp(type_name(T_KGAB), "909 DIST") == 0, "then %s", type_name(g_pat[0].part[0].type));
+    sim_event(HB_EV_ENC | HB_ENC_ALGORITHM, 24); /* 12 on: ACID, after SUB */
+    CHECK(g_pat[0].part[0].type == T_ACID, "type %s", type_name(g_pat[0].part[0].type));
+    sim_event(HB_EV_ENC | HB_ENC_ALGORITHM, 100); /* the end: BITS, and no further */
+    CHECK(g_pat[0].part[0].type == T_BITS, "last %s", type_name(g_pat[0].part[0].type));
+    sim_event(HB_EV_ENC | HB_ENC_ALGORITHM, -32); /* back to ACID */
+    CHECK(g_pat[0].part[0].type == T_ACID, "back %s", type_name(g_pat[0].part[0].type));
     CHECK(g_pat[0].step[0][3].note == 45, "note follows the type %u", g_pat[0].step[0][3].note);
 
     /* save, change, load */
@@ -236,6 +245,14 @@ int main(void)
     g_pat[3].part[9].eq_high = 64;
     sim_init();
     CHECK(g_pat[3].part[9].eq_high == 99, "v2 set saved (%u)", g_pat[3].part[9].eq_high);
+
+    /* SPEAKER: GLO, EDIT, knob 3 */
+    btn(HB_BTN_HOME); btn(HB_BTN_GLO); btn(HB_BTN_EDIT);
+    sim_event(HB_EV_ENC | HB_ENC_KNOB3, 3);
+    CHECK(G.spk == 1, "speaker on %u", G.spk);
+    run(4410);
+    sim_event(HB_EV_ENC | HB_ENC_KNOB3, -3);
+    CHECK(G.spk == 0, "speaker off %u", G.spk);
 
     printf(fails ? "%d FAILED\n" : "all checks passed\n", fails);
     return fails != 0;

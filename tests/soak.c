@@ -102,6 +102,8 @@ int main(int argc, char **argv)
         } else if (a < 163) {                   /* the CPU guard: as if the chip were behind */
             dsp_shed = (uint8_t)(1u + rnd(2));
             sheds++;
+        } else if (a == 164) {                  /* SPEAKER on or off */
+            G.spk = (uint8_t)rnd(2);
         } else if (a == 163 && rnd(20) == 0) {  /* switched off and on: the set comes back from the banks */
             sim_init();
             sim_event(HB_EV_BTN_DOWN | HB_BTN_PLAY, 0);

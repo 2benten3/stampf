@@ -88,7 +88,8 @@ typedef struct {
     uint8_t perf_rate;                          /* RETRIG: 0..6 = 1/4 1/8 1/8T 1/16 1/16T 1/32 1/64 */
     uint8_t perf_amt;                           /* 0..127: how hard */
     uint8_t perf_all;                           /* RETRIG: 0 the part selected, 1 every part */
-    uint8_t res[5];
+    uint8_t spk;                                /* 1: SPEAKER mode, for the FM-1's own speaker (0 in older settings: off) */
+    uint8_t res[4];
 } glob_t;
 #define GLOB_MAGIC 0x314B5453u                  /* "STK1" */
 enum { PF_RETRIG, PF_DISTORT, PF_CRUSH, PF_HIPASS, PF_LOPASS, PF_DUB, PF_WASH, PF_MODES };

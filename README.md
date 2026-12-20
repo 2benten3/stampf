@@ -34,11 +34,20 @@ It runs as a module on [fm1-dock](https://github.com/joakimeriksson/fm1-dock).
 
 ## Engines
 
-32 engines:
+32 engines, in the order ALGORITHM steps through them:
 
-KICK, KICK909, GABBER, KICK808, SNARE, CLAP, RIM, HAT, SHAKER, CYMBAL, COWBELL, TOM, PERC, TABLA,
-ACID, ACID SQ, SUB, REESE, FM BASS, STAB, HOOVER, MALLET, BLEEP, ZAP,
-NOISE, DRONE, RUMBLE, METAL, VOX, IMPACT, WIND, BITS
+- Kicks: KICK, KICK808, KICK909, 909 DIST (the overdriven 909 kick of gabber and hardcore)
+- Snares: SNARE, CLAP, RIM
+- Hats: HAT, SHAKER, CYMBAL
+- Percussion: TOM, TABLA, PERC, COWBELL
+- Bass: SUB, ACID, ACID SQ, REESE, FM BASS
+- Synths: STAB, HOOVER, MALLET, BLEEP, ZAP
+- Noise and atmosphere: NOISE, WIND, DRONE, RUMBLE, VOX, METAL, IMPACT, BITS
+
+## The FM-1's own speaker
+
+GLO → EDIT → SPEAKER ON, when you play on the built-in speaker: the deep bass it cannot play (and only rattles on)
+is taken out and comes back as its overtones, with more headroom. OFF for headphones and line out (the default).
 
 Saved sets from v1 still load.
 

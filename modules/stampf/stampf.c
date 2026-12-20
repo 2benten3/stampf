@@ -21,6 +21,7 @@ static void glob_default(void)
     G.bpm = 165; G.swing = 50; G.pat = 0; G.sync = 0; G.midi_out = 0; G.note_in = 1;
     G.volume = 112; G.dly_div = 4; G.dly_fb = 60; G.dly_mix = 70; G.drive = 15;
     for (i = 0; i < sizeof G.res; i++) G.res[i] = 0;
+    G.spk = 0;
     G.ver = 0;
 }
 
@@ -59,6 +60,7 @@ static int init(const hb_host_t *h)
     if (G.arp_mode > 4u) G.arp_mode = 0;
     if (G.arp_rate > 4u) G.arp_rate = 1;
     if (G.arp_oct > 3u) G.arp_oct = 0;
+    if (G.spk > 1u) G.spk = 0;
     G.arp_on = 0;                               /* it starts off, every time */
     store_factory();
     if (store_load() != 0) store_factory();

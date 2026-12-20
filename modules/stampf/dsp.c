@@ -1180,6 +1180,11 @@ static uint8_t perf_last;
 static svf_t pflt[NPART], perfl, perfr;         /* each part's filter; the PERFORM filter */
 static float eq_a[NPART], eq_b[NPART];          /* each part's EQ: two one-poles split low, mid, high */
 static float perf_oct, crush_l, crush_r, lim_env;
+/* SPEAKER mode: the FM-1's little speaker cannot move air below ~150 Hz; a kick's 50 Hz there only makes the cone
+ * and the amplifier rattle. So: a steep high-pass (two 2-pole, 24 dB/octave) at 150 Hz, and the bass that it takes
+ * away comes back as its overtones (saturated, around 200 Hz), which the ear hears as the bass itself */
+static svf_t spk_hl1, spk_hl2, spk_hr1, spk_hr2, spk_lo1, spk_lo2, spk_bp;
+static uint8_t spk_ready;
 static uint32_t crush_c, dnz_tick;
 
 static inline float eq_gain(uint32_t v)         /* 64: 1; 0: -18 dB; 127: +12 dB */
@@ -1435,8 +1440,31 @@ void dsp_render(float *restrict l, float *restrict r, uint32_t n)
     }
     /* the master: a drive if asked, then a limiter that holds the peaks without breaking up the rest */
     {
-        float g = 1.0f + md * 6.0f, mg = 1.0f / (1.0f + md * 2.5f), vol = k01(G.volume);
+        float g = 1.0f + md * 6.0f, mg = 1.0f / (1.0f + md * 2.5f), vol = k01(G.volume), thr = 0.95f;
         vol *= vol;
+        if (G.spk) {                            /* SPEAKER mode (see spk_ready) */
+            if (!spk_ready) {
+                svf_set(&spk_hl1, 150.0f, 1.414f); svf_set(&spk_hl2, 150.0f, 1.414f);
+                svf_set(&spk_hr1, 150.0f, 1.414f); svf_set(&spk_hr2, 150.0f, 1.414f);
+                svf_set(&spk_lo1, 110.0f, 1.414f); svf_set(&spk_lo2, 110.0f, 1.414f);
+                svf_set(&spk_bp, 210.0f, 1.1f);
+                spk_ready = 1;
+            }
+            for (i = 0; i < n; i++) {
+                float m = (l[i] + r[i]) * 0.5f, lo, h;
+                SVF_RUN(&spk_lo1, m, lp, bp, hp); SVF_RUN(&spk_lo2, lp, lp, bp, hp);
+                lo = lp;
+                h = sclip(lo * 5.0f) * 0.5f;    /* the low band, overdriven: its overtones */
+                SVF_RUN(&spk_bp, h, lp, bp, hp);
+                h = bp * spk_bp.k * 1.1f;       /* ... around 210 Hz, where the speaker plays */
+                /* (in before the high-pass, so their own low end goes too) */
+                SVF_RUN(&spk_hl1, l[i] + h, lp, bp, hp); SVF_RUN(&spk_hl2, hp, lp, bp, hp); l[i] = hp;
+                SVF_RUN(&spk_hr1, r[i] + h, lp, bp, hp); SVF_RUN(&spk_hr2, hp, lp, bp, hp); r[i] = hp;
+            }
+            svf_dnz(&spk_hl1); svf_dnz(&spk_hl2); svf_dnz(&spk_hr1); svf_dnz(&spk_hr2);
+            svf_dnz(&spk_lo1); svf_dnz(&spk_lo2); svf_dnz(&spk_bp);
+            thr = 0.7f;                         /* and room above: the little amplifier is not driven to its edge */
+        }
         for (i = 0; i < n; i++) {
             float a = l[i] * 0.8f, b = r[i] * 0.8f, pk2, gain;
             if (md > 0.01f) { a = sclip(a * g) * mg; b = sclip(b * g) * mg; }
@@ -1444,7 +1472,7 @@ void dsp_render(float *restrict l, float *restrict r, uint32_t n)
             if ((b < 0.0f ? -b : b) > pk2) pk2 = b < 0.0f ? -b : b;
             if (pk2 > lim_env) lim_env = pk2;
             else lim_env = pk2 + (lim_env - pk2) * 0.9996f;   /* ~60 ms to let go */
-            gain = lim_env > 0.95f ? 0.95f / lim_env : 1.0f;
+            gain = lim_env > thr ? thr / lim_env : 1.0f;
             l[i] = a * gain * vol;
             r[i] = b * gain * vol;
         }

@@ -50,6 +50,9 @@ int main(void)
         g_pat[0].part[p].level = 100; g_pat[0].part[p].drive = 40; g_pat[0].part[p].send = 50;
     }
     printf("master only: %.1f ns/frame\n", run(0));
+    G.spk = 1;
+    printf("master with SPEAKER on: %.1f ns/frame\n", run(0));
+    G.spk = 0;
     {
         double cost[NTYPE], m = run(0);
         uint32_t t, k, order[NTYPE];
