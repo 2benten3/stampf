@@ -46,8 +46,9 @@ It runs as a module on [fm1-dock](https://github.com/joakimeriksson/fm1-dock).
 
 ## The FM-1's own speaker
 
-GLO → EDIT → SPEAKER ON, when you play on the built-in speaker: the deep bass it cannot play (and only rattles on)
-is taken out and comes back as its overtones, with more headroom. OFF for headphones and line out (the default).
+GLO → EDIT → SPEAKER ON, when you play on the built-in speaker: below ~220 Hz it cannot play and only rattles, so that
+part is taken out and comes back as its overtones (after Hortator's BASS+), and the rest plays louder, up to full scale,
+through a gentle limiter. OFF for headphones and line out (the default).
 
 Saved sets from v1 still load.
 

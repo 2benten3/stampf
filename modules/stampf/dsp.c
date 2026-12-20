@@ -1180,11 +1180,19 @@ static uint8_t perf_last;
 static svf_t pflt[NPART], perfl, perfr;         /* each part's filter; the PERFORM filter */
 static float eq_a[NPART], eq_b[NPART];          /* each part's EQ: two one-poles split low, mid, high */
 static float perf_oct, crush_l, crush_r, lim_env;
-/* SPEAKER mode: the FM-1's little speaker cannot move air below ~150 Hz; a kick's 50 Hz there only makes the cone
- * and the amplifier rattle. So: a steep high-pass (two 2-pole, 24 dB/octave) at 150 Hz, and the bass that it takes
- * away comes back as its overtones (saturated, around 200 Hz), which the ear hears as the bass itself */
-static svf_t spk_hl1, spk_hl2, spk_hr1, spk_hr2, spk_lo1, spk_lo2, spk_bp;
-static uint8_t spk_ready;
+/* SPEAKER mode, for the FM-1's little speaker (after Hortator's SPEAKER EQ BASS+, tuned on the FM-1; GPL-3.0): below
+ * ~220 Hz it only rattles (cone and amplifier), so the mix goes through a 12 dB/octave high-pass there, and the bass it
+ * takes away comes back as its overtones: the bass under ~150 Hz clipped at its own level (a trapezoid, the same tone
+ * soft or loud), band-passed 220 Hz .. 900 Hz. Then a limiter that lets go slowly and a soft knee, near full scale */
+static float sb_lp1, sb_lp2, sb_lp3, sb_lp4, sb_env, sb_h1, sb_h2, sb_hl, sp_l1, sp_l2, sp_r1, sp_r2, sp_env;
+/* straight up to 0.85, then bent softly to 1: below the knee nothing is coloured */
+static inline float sknee(float x)
+{
+    float a = __builtin_fabsf(x), y;
+    if (a <= 0.85f) return x;
+    y = 0.85f + 0.15f * sclip((a - 0.85f) * (1.0f / 0.15f));
+    return x < 0.0f ? -y : y;
+}
 static uint32_t crush_c, dnz_tick;
 
 static inline float eq_gain(uint32_t v)         /* 64: 1; 0: -18 dB; 127: +12 dB */
@@ -1441,30 +1449,49 @@ void dsp_render(float *restrict l, float *restrict r, uint32_t n)
     /* the master: a drive if asked, then a limiter that holds the peaks without breaking up the rest */
     {
         float g = 1.0f + md * 6.0f, mg = 1.0f / (1.0f + md * 2.5f), vol = k01(G.volume), thr = 0.95f;
+#ifndef SPK_MAKEUP
+#define SPK_MAKEUP 1.8f                         /* SPEAKER: the bass gone, the rest can be this much louder */
+#define SPK_T 0.85f                             /* ... the limiter's line, where the soft knee begins (see sknee) */
+#define SPK_OUT 1.05f                           /* ... and up to full scale (at VOLUME 127: 1.05 * 30000 < 32767) */
+#endif
         vol *= vol;
-        if (G.spk) {                            /* SPEAKER mode (see spk_ready) */
-            if (!spk_ready) {
-                svf_set(&spk_hl1, 150.0f, 1.414f); svf_set(&spk_hl2, 150.0f, 1.414f);
-                svf_set(&spk_hr1, 150.0f, 1.414f); svf_set(&spk_hr2, 150.0f, 1.414f);
-                svf_set(&spk_lo1, 110.0f, 1.414f); svf_set(&spk_lo2, 110.0f, 1.414f);
-                svf_set(&spk_bp, 210.0f, 1.1f);
-                spk_ready = 1;
-            }
+        if (G.spk) {                            /* SPEAKER mode (see sb_lp1) */
             for (i = 0; i < n; i++) {
-                float m = (l[i] + r[i]) * 0.5f, lo, h;
-                SVF_RUN(&spk_lo1, m, lp, bp, hp); SVF_RUN(&spk_lo2, lp, lp, bp, hp);
-                lo = lp;
-                h = sclip(lo * 5.0f) * 0.5f;    /* the low band, overdriven: its overtones */
-                SVF_RUN(&spk_bp, h, lp, bp, hp);
-                h = bp * spk_bp.k * 1.1f;       /* ... around 210 Hz, where the speaker plays */
-                /* (in before the high-pass, so their own low end goes too) */
-                SVF_RUN(&spk_hl1, l[i] + h, lp, bp, hp); SVF_RUN(&spk_hl2, hp, lp, bp, hp); l[i] = hp;
-                SVF_RUN(&spk_hr1, r[i] + h, lp, bp, hp); SVF_RUN(&spk_hr2, hp, lp, bp, hp); r[i] = hp;
+                float m = (l[i] + r[i]) * 0.5f, e, t, u, bs, a, b, pk2, gain;
+                sb_lp1 += (m - sb_lp1) * 0.02112f;      /* the bass: 4 poles at ~150 Hz */
+                sb_lp2 += (sb_lp1 - sb_lp2) * 0.02112f;
+                sb_lp3 += (sb_lp2 - sb_lp3) * 0.02112f;
+                sb_lp4 += (sb_lp3 - sb_lp4) * 0.02112f;
+                e = __builtin_fabsf(sb_lp4);
+                if (e > sb_env) sb_env += (e - sb_env) * 0.25f;
+                else sb_env -= sb_env * (1.0f / 2048.0f);
+                t = sb_lp4 * 8.0f;                      /* clipped at its own level: its odd overtones */
+                if (t > sb_env) t = sb_env;
+                if (t < -sb_env) t = -sb_env;
+                sb_h1 += (t - sb_h1) * 0.03125f; u = t - sb_h1;      /* 220 Hz .. 900 Hz */
+                sb_h2 += (u - sb_h2) * 0.03125f; u -= sb_h2;
+                sb_hl += (u - sb_hl) * 0.125f;
+                bs = sb_hl * 3.0f;
+                a = l[i];                               /* the mix: 12 dB/octave at 220 Hz, the overtones in */
+                sp_l1 += (a - sp_l1) * 0.03125f; a -= sp_l1;
+                sp_l2 += (a - sp_l2) * 0.03125f; a -= sp_l2;
+                b = r[i];
+                sp_r1 += (b - sp_r1) * 0.03125f; b -= sp_r1;
+                sp_r2 += (b - sp_r2) * 0.03125f; b -= sp_r2;
+                a = (a + bs) * SPK_MAKEUP; b = (b + bs) * SPK_MAKEUP;
+                if (md > 0.01f) { a = sclip(a * g) * mg; b = sclip(b * g) * mg; }
+                pk2 = __builtin_fabsf(a);
+                if (__builtin_fabsf(b) > pk2) pk2 = __builtin_fabsf(b);
+                if (pk2 > sp_env) sp_env += (pk2 - sp_env) * 0.25f;          /* in fast */
+                else if (sp_env > SPK_T) sp_env -= (sp_env - SPK_T) * (1.0f / 4096.0f);   /* out over ~90 ms */
+                gain = sp_env > SPK_T ? SPK_T / sp_env : 1.0f;
+                l[i] = sknee(a * gain) * SPK_OUT * vol;  /* the soft knee: what the limiter is late for */
+                r[i] = sknee(b * gain) * SPK_OUT * vol;
             }
-            svf_dnz(&spk_hl1); svf_dnz(&spk_hl2); svf_dnz(&spk_hr1); svf_dnz(&spk_hr2);
-            svf_dnz(&spk_lo1); svf_dnz(&spk_lo2); svf_dnz(&spk_bp);
-            thr = 0.7f;                         /* and room above: the little amplifier is not driven to its edge */
-        }
+            sb_lp1 = dnz(sb_lp1); sb_lp2 = dnz(sb_lp2); sb_lp3 = dnz(sb_lp3); sb_lp4 = dnz(sb_lp4);
+            sb_env = dnz(sb_env); sb_h1 = dnz(sb_h1); sb_h2 = dnz(sb_h2); sb_hl = dnz(sb_hl);
+            sp_l1 = dnz(sp_l1); sp_l2 = dnz(sp_l2); sp_r1 = dnz(sp_r1); sp_r2 = dnz(sp_r2); sp_env = dnz(sp_env);
+        } else
         for (i = 0; i < n; i++) {
             float a = l[i] * 0.8f, b = r[i] * 0.8f, pk2, gain;
             if (md > 0.01f) { a = sclip(a * g) * mg; b = sclip(b * g) * mg; }

@@ -55,7 +55,7 @@ void dsp_render(float *l, float *r, uint32_t n)
     dsp_render_real(l, r, n);
     for (i = 0; i < n; i++) {
         float a = l[i] < 0 ? -l[i] : l[i], b = r[i] < 0 ? -r[i] : r[i];
-        if (!(a <= 1.0f) || !(b <= 1.0f)) { if (bad < 10) printf("sample %g %g at %.1f s\n", l[i], r[i], frames / 44100.0); bad++; }
+        if (!(a <= 32767.0f / 30000.0f) || !(b <= 32767.0f / 30000.0f)) {   /* Q15 full scale, as seq.c writes it */ if (bad < 10) printf("sample %g %g at %.1f s\n", l[i], r[i], frames / 44100.0); bad++; }
         if (a > peak) peak = a;
     }
     frames += n;

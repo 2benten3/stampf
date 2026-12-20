@@ -971,8 +971,8 @@ static void draw_boot(uint32_t t)
         gfx_rect(x0, land + 50, w > 210 ? 210 : w, 4, C_ACC);
     }
     if (t > 1150u) {
-        int32_t w = gfx_text_w("V2.2", 1);
-        gfx_text(120 - w / 2, land + 66, "V2.2", C_DIM, 1);
+        int32_t w = gfx_text_w("V2.3", 1);
+        gfx_text(120 - w / 2, land + 66, "V2.3", C_DIM, 1);
     }
 }
 
