@@ -68,5 +68,5 @@ jobs:
           gh release delete latest --yes --cleanup-tag || true
           gh release create latest build/stampf.dock build/stampf-simulator.html \
             --target "$GITHUB_SHA" --latest \
-            --title "STAMPF – neueste Version" \
-            --notes "Automatisch gebaut aus ${GITHUB_SHA::7}. stampf.dock auf die fm1-dock-Konsole ziehen: https://joakimeriksson.github.io/fm1-dock/#console"
+            --title "STAMPF" \
+            --notes "Build ${GITHUB_SHA::7}. Drag stampf.dock onto the [fm1-dock console](https://joakimeriksson.github.io/fm1-dock/#console)."
