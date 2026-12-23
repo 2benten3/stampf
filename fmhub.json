@@ -1,9 +1,13 @@
 {
   "displayname": "STAMPF",
-  "what": "A 10-track groovebox for tekno, tribe and acid, after the Korg electribe 2: a 16-step sequencer up to 8 bars, 32 synthesized engines, EQ, filter and LFO per track, a performance key for retrigger and momentary effects, mute, solo and MIDI. Runs as an fm1-dock module.",
+  "what": "A 10-track groovebox for tekno, tribe and acid, after the Korg electribe 2: a 16-step sequencer up to 8 bars, 32 synthesized engines, EQ, filter and LFO per track, a performance key, mute, solo and MIDI. Built on fm1-dock by Joakim Eriksson.",
   "author": "2benten3",
-  "kinds": ["groove"],
-  "devices": ["m-vave-fm-1"],
+  "kinds": [
+    "groove"
+  ],
+  "devices": [
+    "m-vave-fm-1"
+  ],
   "image": "docs/card.png",
   "color": "#FFD60A",
   "sounds": "none",

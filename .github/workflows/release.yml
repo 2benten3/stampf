@@ -1,0 +1,71 @@
+# A tag vX.Y: a release with STAMPF as its own firmware (stampf-X.Y.fwsc: fm1-dock with STAMPF built in, built and
+# signed by the Firmware Hub's shared workflow), plus stampf.dock and the simulator.
+name: release
+on:
+  push:
+    tags: ["v*"]
+
+jobs:
+  firmware:
+    uses: zvenson/fm1-build/.github/workflows/build.yml@v2
+    permissions:
+      contents: write
+      id-token: write
+      attestations: write
+    with:
+      build: |
+        git clone -q https://github.com/joakimeriksson/fm1-dock.git fm1-dock
+        git -C fm1-dock checkout -q d717fc923f7dfc703bb97e8dea9532e98279642b
+        rm -rf fm1-dock/modules/stampf
+        cp -r modules/stampf fm1-dock/modules/stampf
+        cd fm1-dock
+        python3 tools/build.py --modules stampf --name stampf --app-name STAMPF --identity FM-1_934 --release "${GITHUB_REF_NAME#v}"
+        mkdir -p ../build
+        cp build/stampf-*.fwsc ../build/
+      packages: build/stampf-*.fwsc
+
+  extras:
+    needs: firmware
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/checkout@v4
+        with:
+          repository: joakimeriksson/fm1-dock
+          ref: d717fc923f7dfc703bb97e8dea9532e98279642b
+          path: fm1-dock
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Toolchain
+        run: |
+          python3 -m pip install Pillow
+          mkdir -p ~/.jieli
+          curl -fL --retry 3 https://pkgman.jieliapp.com/s/linux-toolchain | tar -xJ -C ~/.jieli
+          TC="$(ls -d ~/.jieli/jieli-linux-toolchains-* | sort | tail -1)"
+          ln -sfn "$(basename "$TC")" ~/.jieli/toolchain
+          echo "JIELI_TOOLCHAIN=$HOME/.jieli/toolchain" >> "$GITHUB_ENV"
+
+      - name: stampf.dock and the simulator
+        run: |
+          rm -rf fm1-dock/modules/stampf
+          cp -r modules/stampf fm1-dock/modules/stampf
+          (cd fm1-dock && python3 tools/hbmod.py modules/stampf)
+          mkdir -p build
+          cp fm1-dock/build/modules/stampf.dock build/stampf.dock
+          sudo apt-get install -y lld-18 clang-18 >/dev/null
+          CLANG=/usr/lib/llvm-18/bin/clang ./tools/mksim.sh
+
+      - name: Onto the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          gh release upload "$TAG" build/stampf.dock build/stampf-simulator.html --clobber
+          gh release edit "$TAG" --latest --title "STAMPF ${TAG#v}" \
+            --notes "stampf.dock: drag it onto the [fm1-dock console](https://joakimeriksson.github.io/fm1-dock/#console). stampf-${TAG#v}.fwsc: STAMPF as its own firmware."

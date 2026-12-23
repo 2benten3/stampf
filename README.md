@@ -11,6 +11,8 @@ It runs as a module on [fm1-dock](https://github.com/joakimeriksson/fm1-dock).
 4. Go to the [fm1-dock console](https://joakimeriksson.github.io/fm1-dock/#console), click **Connect**, then under **Deploy a module** click **Choose .dock…** and pick `stampf.dock`.
 5. STAMPF starts by itself. Press **PLAY**.
 
+Or flash `stampf-X.Y.fwsc` from the [release](https://github.com/2benten3/stampf/releases/latest) as its own firmware, with the [fm1-dock installer](https://joakimeriksson.github.io/fm1-dock/#install).
+
 ## Controls
 
 | Control | Does |
