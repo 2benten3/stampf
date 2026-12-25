@@ -1,9 +1,10 @@
-# A tag vX.Y: a release with STAMPF as its own firmware (stampf-X.Y.fwsc: fm1-dock with STAMPF built in, built and
+# A tag vX.Y (or X.Y): a release with STAMPF as its own firmware (stampf-X.Y.fwsc: fm1-dock with STAMPF built in, built and
 # signed by the Firmware Hub's shared workflow), plus stampf.dock and the simulator.
 name: release
 on:
   push:
-    tags: ["v*"]
+    tags: ["v*", "[0-9]*"]
+  workflow_dispatch:
 
 jobs:
   firmware:
