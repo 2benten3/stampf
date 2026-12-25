@@ -1,6 +1,6 @@
 {
   "displayname": "STAMPF",
-  "what": "A 10-track groovebox for tekno, tribe and acid, after the Korg electribe 2: a 16-step sequencer up to 8 bars, 32 synthesized engines, EQ, filter and LFO per track, a performance key, mute, solo and MIDI. Built on fm1-dock by Joakim Eriksson.",
+  "what": "A groovebox for tekno and tribe. 10 tracks, 16 steps, up to 8 bars, 32 synthesized engines: kicks from 808 to distorted 909, acid, reese, hoover, deep drones. Hold the PERF key for retrigger, distortion, filter sweeps or dub echo. Built on fm1-dock by Joakim Eriksson.",
   "author": "2benten3",
   "kinds": [
     "groove"
@@ -11,5 +11,6 @@
   "image": "docs/card.png",
   "color": "#FFD60A",
   "sounds": "none",
-  "verify": "hub-e0313dcd"
+  "verify": "hub-e0313dcd",
+  "cheat": "https://github.com/2benten3/stampf#readme"
 }
