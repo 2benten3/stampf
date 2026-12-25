@@ -20,7 +20,10 @@ jobs:
         rm -rf fm1-dock/modules/stampf
         cp -r modules/stampf fm1-dock/modules/stampf
         cd fm1-dock
-        python3 tools/build.py --modules stampf --name stampf --app-name STAMPF --identity FM-1_927 --release "${GITHUB_REF_NAME#v}"
+        # every FM-1_9NN is taken on the Firmware Hub: allow a longer identity (fm1-dock's build only takes 9NN)
+        sed -i 's/re.fullmatch(r"FM-1_9\\d\\d", a.identity)/re.fullmatch(r"FM-1_9\\d{2,8}", a.identity)/' tools/build.py
+        grep -q 'FM-1_9\\d{2,8}' tools/build.py
+        python3 tools/build.py --modules stampf --name stampf --app-name STAMPF --identity FM-1_9310231 --release "${GITHUB_REF_NAME#v}"
         mkdir -p ../build
         cp build/stampf-*.fwsc ../build/
       packages: build/stampf-*.fwsc
