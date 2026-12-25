@@ -20,7 +20,7 @@ jobs:
         rm -rf fm1-dock/modules/stampf
         cp -r modules/stampf fm1-dock/modules/stampf
         cd fm1-dock
-        python3 tools/build.py --modules stampf --name stampf --app-name STAMPF --identity FM-1_934 --release "${GITHUB_REF_NAME#v}"
+        python3 tools/build.py --modules stampf --name stampf --app-name STAMPF --identity FM-1_927 --release "${GITHUB_REF_NAME#v}"
         mkdir -p ../build
         cp build/stampf-*.fwsc ../build/
       packages: build/stampf-*.fwsc
